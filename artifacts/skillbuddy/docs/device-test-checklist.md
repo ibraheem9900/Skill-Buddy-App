@@ -125,6 +125,56 @@ Test on one Android 12+ phone in **light** and **dark** mode, German or English 
       yet" (never 0).
 - [ ] A week with no transactions shows the empty state, a loaded empty week shows €0.00.
 
+## 15. Suspension screen (Part 3)
+- [ ] Use a pilot account whose rating is below 4.0 with at least one review (or a test account
+      the backend flags as suspended): the blocking screen appears in **Pilot** mode.
+- [ ] Android hardware back and the back gesture do **not** dismiss it; there is no arrow and no
+      close button; the pilot tabs, jobs, wallet and bid screens are unreachable.
+- [ ] Force-quit and reopen the app while suspended: the screen shows again on launch.
+- [ ] Switch the device to the background and back while the suspension is lifted server-side:
+      the screen disappears on the next foreground.
+- [ ] "Contact support" opens the support screen from inside the block and back returns to it.
+- [ ] "Switch to Client" leaves the pilot block and the client side works normally.
+- [ ] "Log out" signs out and returns to the login screen.
+- [ ] Rating exactly 4.00 shows no block; 3.99 shows the block.
+
+## 16. Pilot wallet segments (Part 3)
+- [ ] Overview: balance, available and on-hold come from the server; recent rows are real
+      transactions with a signed amount.
+- [ ] Credits: only cancellation compensations, with date, job reference (when sent) and the
+      backend amount.
+- [ ] Deductions / Refunds: "Not available yet" with the short explanation (never €0.00).
+- [ ] Payouts: honest "Not available yet" while the API has no payout type.
+- [ ] Pull to refresh on every segment; airplane mode shows the retry state.
+- [ ] Long lists: 20 rows, then the "show more" control.
+
+## 17. Earnings cards (Part 3)
+- [ ] Pending earnings equals the wallet's on-hold amount, or "Not available yet" when the
+      server sends no held balance.
+- [ ] Completed payouts and Weekly payout schedule read "Not available yet" (no weekday is
+      invented).
+- [ ] The five period figures and the VAT footnote are unchanged.
+- [ ] A transaction at Sunday 23:30 Tallinn time lands in the week that started on Monday.
+
+## 18. Client wallet segments (Part 3)
+- [ ] Points history splits into Earned / Redeemed / Refunded-as-points with signed points and
+      the "≈ €" caption.
+- [ ] Due payments and cross-job Instalments show the honest "Not available yet" note.
+- [ ] Refunds shows REFUND rows when they exist, otherwise the honest unavailable state.
+- [ ] Refresh and airplane mode behave like §16.
+
+## 19. History "Successful" filter (Part 3)
+- [ ] History opens on **Successful** and lists only Approved/Closed jobs.
+- [ ] Chips switch to All / Cancelled / Expired without losing the pagination.
+- [ ] The count line matches the visible list; there is no invented "total spent".
+- [ ] Expired shows the honest note (no such status in the API).
+- [ ] Switching chips and refreshing never duplicates a row.
+
+## 20. Role guards (Part 3)
+- [ ] Client role: no pilot dashboard, wallet-as-pilot, earnings, payouts or performance entry.
+- [ ] Deep link to `/profile/wallet` as a client account lands somewhere safe, never a pilot screen.
+- [ ] Log out, log in as another account: no previous pilot data flashes.
+
 ## 14. Regression
 - [ ] Payment flow: card list uses masked numbers only.
 - [ ] Kill and reopen the app: session persists, no remount loop.

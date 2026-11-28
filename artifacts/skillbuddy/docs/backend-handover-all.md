@@ -438,6 +438,211 @@ cross-provider aggregation.
 
 ---
 
+## 12. Provider suspension status, enforced server-side (P0 for trust)
+
+**Current behaviour.** `GET /providers/profile` has no suspension field at all (verified:
+`is_active`, `star_rating`, `total_reviews`, `badge_count`, `credibility_score` — nothing about
+suspension). The app therefore falls back to a local rule (≥1 review and rating < 4.0) and blocks the
+pilot UI itself. Nothing stops a suspended pilot from calling the feed or bidding with a token.
+
+**Required behaviour.**
+- A suspension state on the provider profile (or `current_status.status = "SUSPENDED"`), plus the rule
+  thresholds the backend actually uses.
+- The feed (`GET /providers/me/nearby-jobs`) and bid creation (`POST /jobs/{id}/bids`) return **403**
+  for a suspended provider.
+- The suspension lifts automatically when the rating recovers or an admin reinstates the account.
+
+**Contract.**
+```http
+GET /api/v1/providers/profile
+200 { "is_suspended": true, "suspension_status": "ACTIVE",
+      "suspended_until": "2026-12-26T00:00:00Z",
+      "suspension_reason": "RATING_BELOW_MINIMUM",
+      "suspension_rule": { "rating_threshold": 4.0, "min_reviews": 1 } }
+
+GET /api/v1/providers/me/nearby-jobs  → 403 { "detail": "Provider suspended" }
+POST /api/v1/jobs/{job_id}/bids       → 403 { "detail": "Provider suspended" }
+```
+
+**Validation/security.** The flag is server-owned; a client cannot clear it. The rating rule must be
+computed from published reviews only (`ReviewStatus.PUBLISHED`). The app's local fallback stays as a
+second line of defence until this ships.
+
+**App feature.** The non-dismissible suspension screen (`components/SuspensionGate.tsx`),
+the pilot-acces rules (`lib/pilotAccess.ts`) and the feed guard.
+
+---
+
+## 13. Wallet transaction categories for credits, penalties, refunds and payouts
+
+**Current behaviour.** `ProviderWalletTransactionType` is exactly `ESCROW_RELEASE`,
+`CANCELLATION_COMPENSATION`, `ADJUSTMENT`. The pilot wallet's Deductions, Refunds and Payouts tabs
+therefore say "Not available yet", and the €5 vs €10 compensation amounts cannot be distinguished
+because the amount is a single free number.
+
+**Required behaviour.** Add the missing types (and keep the old ones working):
+`PENALTY`, `REFUND`, `PAYOUT`, and optionally `COMMISSION` / `VAT` if those are ever booked to the pilot.
+For cancellation money, expose the tier/amount semantics instead of a bare amount.
+
+**Contract.**
+```http
+GET /api/v1/wallet/provider
+200 { "wallet": { "balance": "47.50", "available_balance": "12.50", "held_balance": "35.00" },
+      "transactions": [
+        { "id": 1, "transaction_type": "CANCELLATION_COMPENSATION", "amount": "10.00",
+          "reference_type": "JOB", "reference_id": 77,
+          "metadata": { "tier": "UNDER_12H", "client_fee": "10.00", "pilot_share": "10.00" } },
+        { "id": 2, "transaction_type": "PENALTY", "amount": "-5.00", "reference_type": "JOB", "reference_id": 78 },
+        { "id": 3, "transaction_type": "PAYOUT", "amount": "-120.00",
+          "metadata": { "week_start": "2026-11-23", "status": "PAID" } }
+      ] }
+```
+
+**Validation/security.** `metadata.pilot_share` must be the amount actually credited (never a client
+figure); penalties need a reason code; every payout row references one week.
+
+**App feature.** Pilot wallet Credits/Deductions/Refunds/Payouts tabs
+(`app/profile/wallet.tsx`, mapping in `lib/walletCategories.ts`).
+
+---
+
+## 14. Payouts list with status and the weekly schedule
+
+**Current behaviour.** There is no payout object, no payout list, no `next_payout_date`, no cutoff. The
+app's Completed payouts card and Payouts tab show "Not available yet" — deliberately, because it will
+not invent a weekday or a cutoff.
+
+**Required behaviour.** A payout list per provider with status and a schedule endpoint.
+
+**Contract.**
+```http
+GET /api/v1/providers/me/payouts?limit=20&offset=0
+200 { "items": [ { "id": "…", "week_start": "2026-11-23", "week_end": "2026-11-30",
+                   "amount": "136.37", "status": "PAID", "paid_at": "2026-12-01T09:00:00Z" } ],
+      "total": 4 }
+
+GET /api/v1/providers/me/payout-schedule
+200 { "next_payout_date": "2026-12-01", "cutoff": "2026-11-30T23:59:59+02:00",
+      "timezone": "Europe/Tallinn", "cadence": "WEEKLY" }
+```
+
+**Validation/security.** Provider scope from the token; amounts as decimal strings; `status` from a real
+enum (`PENDING | PAID | FAILED`); week boundaries in `Europe/Tallinn` (the app already groups that way).
+
+**App feature.** `earnings.tsx` Completed payouts + Weekly schedule cards; wallet Payouts tab.
+
+---
+
+## 15. Client credit-points history: earned / redeemed / refunded-as-points
+
+**Current behaviour.** `CreditTransactionType` is `EARNED | REDEEMED | REFUND | ADJUSTMENT` — the types
+exist. What is missing is the **euro equivalent** of a point movement (the app shows 1 point = €0.10 as a
+supplementary caption, not as a payment rule) and a **per-job link** for redemptions.
+
+**Required behaviour.** Document the conversion and include `reference_type`/`reference_id` (job) on every
+row, plus a `points_value_cents` field if the rate can change.
+
+**Contract.**
+```http
+GET /api/v1/wallet/credits
+200 { "wallet": { "id": 3, "client_id": 4, "balance": 120 },
+      "transactions": [ { "id": 9, "transaction_type": "REDEEMED", "points": -50,
+                         "balance_after": 120, "reference_type": "JOB", "reference_id": 91,
+                         "points_value_cents": 500, "created_at": "…" } ] }
+```
+
+**Validation/security.** Points are integers; a redemption is never positive; the rate is server-owned.
+
+**App feature.** Client wallet Points/Refunds segments (`lib/creditPoints.ts`).
+
+---
+
+## 16. Client dues and the instalment schedule (per job)
+
+**Current behaviour.** `GET /jobs/{id}/payment-options` gives `due_days`, `number_of_installments` and
+`amount_per_installment` for ONE job. There is no cross-job dues list and no per-instalment list with
+dates/statuses, so the client wallet's Due payments and Instalments segments say "Not available yet".
+
+**Required behaviour.**
+
+**Contract.**
+```http
+GET /api/v1/wallet/client/dues?limit=20&offset=0
+200 { "items": [ { "job_id": 91, "plan": "INSTALLMENTS", "due_date": "2026-12-01",
+                   "amount": "10.00", "status": "UPCOMING", "instalment_no": 2, "of": 3 } ],
+      "total": 2, "overdue_total": "0.00" }
+
+GET /api/v1/jobs/{job_id}/instalments
+200 { "items": [ { "number": 1, "due_date": "2026-11-01", "amount": "10.00", "status": "PAID" },
+                  { "number": 2, "due_date": "2026-12-01", "amount": "10.00", "status": "UPCOMING" },
+                  { "number": 3, "due_date": "2027-01-01", "amount": "10.00", "status": "UPCOMING" } ],
+      "total_amount": "30.00" }
+```
+
+**Validation/security.** Client scope from the token; amounts server-computed in cents; the last
+instalment carries the remainder; `status` from `PENDING | PAID | OVERDUE`; due dates in the client's
+timezone (state which).
+
+**App feature.** Client wallet Instalments/Due payments segments
+(`lib/instalments.ts` already splits integer cents with the remainder on the last row).
+
+---
+
+## 17. Client public-profile endpoints (see `docs/specs/client-profile-view.md`)
+
+**Current behaviour.** `GET /jobs/{id}/client-profile` does not exist; the card and screen stay hidden.
+`GET /clients/{client_id}/reviews` exists but is scoped only by client id.
+
+**Required behaviour.** Add the profile endpoint with per-job authorisation and scope the reviews list
+the same way. Full contract, field list and privacy rules: `docs/specs/client-profile-view.md` §6.
+
+**Validation/security.** Participation per job; `404` (not `403`) for a client id from another job;
+never e-mail/phone/address/documents; `Cache-Control: private, no-store`.
+
+**App feature.** `components/ClientProfileCard.tsx`, `app/job/[id]/client.tsx`.
+
+---
+
+## 18. Counts and totals for successful tasks
+
+**Current behaviour.** `GET /api/v1/jobs` returns a bare array with no `total` and no amount per row, so
+the history's summary line can only show a **count** of the merged rows on screen (the app never shows a
+"total spent" it cannot prove).
+
+**Required behaviour.** Return `{ items, total }` and, optionally, an aggregate for the successful
+bucket.
+
+**Contract.**
+```http
+GET /api/v1/jobs?role=CLIENT&status=APPROVED,CLOSED&limit=20&offset=0
+200 { "items": [ … ], "total": 57, "totals": { "amount_paid": "1420.00" } }
+```
+
+**Validation/security.** Role scope from the token; unknown status → 422; stable tie-breaker
+(`scheduled_at DESC, id DESC`).
+
+**App feature.** History "Successful" chip and its count (`lib/jobHistory.ts`).
+
+---
+
+## Copy-paste message for Zeyshan — Part 3
+
+> Hi Zeyshan, Part 3 of the app is done and the new backend items are in
+> `docs/backend-handover-all.md` §12–§18, each with current behaviour, required behaviour, the exact
+> JSON and the tests we expect. Please start with **§12**: expose a suspension state on
+> `/providers/profile` (or `current_status = SUSPENDED`, with `suspended_until` and the rating rule) and
+> return **403** from the job feed and bid creation for a suspended provider — today the app blocks the
+> pilot UI itself and the API would still accept the call. Then **§13/§14**: add the wallet types
+> `PENALTY`, `REFUND`, `PAYOUT` (plus the cancellation tier/`pilot_share` metadata, so we stop guessing
+> between €5 and €10) and a `GET /providers/me/payouts` + `payout-schedule` so the Completed payouts and
+> Weekly schedule cards stop saying "Not available yet". After that: **§16** client dues and a per-job
+> instalment list (`number`, `due_date`, `amount`, `status`), **§17** the client-public-profile endpoint
+> from `docs/specs/client-profile-view.md`, and **§18** `total` (+ optional amounts) on the jobs list so
+> the history summary can show a total spent. Everything the app shows today is either a real row or an
+> honest "Not available yet", so these can ship in any order. Thanks!
+
+---
+
 ## Deploy order
 
 1. **§1 skill-scoped feed + client 403** — security, ship alone, app already guards.
