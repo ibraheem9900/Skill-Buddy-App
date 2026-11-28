@@ -55,6 +55,23 @@ updates.json
 
 # agent scratch / probe output (may contain session data)
 .freebuff/
+.eascli/
+*.log
+
+# local env files
+.env*
+!.env.example
+
+# native build output
+android/app/build/
+android/.gradle/
+android/build/
+ios/build/
+ios/Pods/
+
+# Firebase / Google services (may contain secrets)
+google-services.json
+GoogleService-Info.plist
 
 # signing + release artifacts (never commit)
 *.jks

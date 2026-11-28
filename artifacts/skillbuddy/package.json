@@ -61,12 +61,14 @@
   "dependencies": {
     "axios": "^1.18.1",
     "expo-auth-session": "~57.0.13",
+    "expo-camera": "~57.0.6",
     "expo-crypto": "~57.0.3",
     "expo-glass-effect": "~57.0.4",
     "expo-image-manipulator": "~57.0.22",
     "expo-secure-store": "~57.0.4",
     "expo-updates": "~57.0.23",
     "expo-video": "~57.0.5",
+    "react-native-maps": "1.27.2",
     "react-native-pager-view": "8.0.2",
     "react-native-tab-view": "4.3.4"
   }

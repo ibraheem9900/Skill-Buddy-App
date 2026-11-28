@@ -2,7 +2,7 @@
   "expo": {
     "name": "SkillBuddy",
     "slug": "skillbuddy",
-    "version": "1.0.2",
+    "version": "1.0.5",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "skillbuddy",
@@ -26,6 +26,14 @@
       "expo-font",
       "expo-web-browser",
       "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow SkillBuddy to use the camera to photograph your residence permit and record your verification video.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
       "expo-video",
       [
         "expo-splash-screen",
@@ -45,7 +53,7 @@
         "projectId": "69424157-1237-431e-bedc-525512a0fbc6"
       }
     },
-    "runtimeVersion": "1.0.2",
+    "runtimeVersion": "1.0.5",
     "updates": {
       "url": "https://u.expo.dev/69424157-1237-431e-bedc-525512a0fbc6"
     }

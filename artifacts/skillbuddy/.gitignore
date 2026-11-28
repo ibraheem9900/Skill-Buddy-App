@@ -51,3 +51,9 @@ expo-err.log
 expo-out.log
 expo.pid
 qr-code.html
+
+# local eas-cli install (agent tooling, not app code)
+.eascli/
+
+# locally downloaded APK artifacts
+builds/
