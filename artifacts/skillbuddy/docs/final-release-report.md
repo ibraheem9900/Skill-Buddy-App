@@ -54,7 +54,9 @@ Android build `f53b89af-834b-4fd2-a928-9a02732e8b41` (profile `preview`, APK).
 - Profile `preview` (internal distribution, `buildType: apk`), channel `preview`
 - App version `1.0.5`, versionCode `31`, runtimeVersion `1.0.5` (new — runtime 1.0.4 never receives this update)
 - Built commit: `b4f926923285ebf429d723bc154ac8f9bf1cf9a5`
-- Status at report time: `IN_PROGRESS` (build started, `--no-wait`). Install the APK from the build page when it finishes, then run `docs/device-test-checklist.md`. Future OTA updates must target runtime `1.0.5`.
+- Status: **FINISHED** (completed 2026-11-28 11:01 UTC, distribution `INTERNAL`)
+- APK: https://expo.dev/artifacts/eas/ofW7-ls8GGz1T3KYIm4zeknHUuZzPsde0fPK6OPkWg8.apk (also linked from the build page)
+- Install the APK, then run `docs/device-test-checklist.md`. Future OTA updates must target runtime `1.0.5`; runtime `1.0.4` installs must not receive them.
 
 ## Remaining work
 
