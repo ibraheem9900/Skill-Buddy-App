@@ -75,10 +75,13 @@ Runtime 404/405/501 switches a flag off for the session; 5xx does not.
 
 - Branch `feature/part4-20261128`, HEAD `65aa02f`, pushed with upstream; the unpushed
   Part 3 branch `feature/part3-20261128` was pushed too (it is an ancestor of this one).
+- **Installed build reference (the one an OTA would reach):** build
+  `f53b89af-834b-4fd2-a928-9a02732e8b41` — profile `preview`, channel `preview`,
+  appVersion **1.0.5**, versionCode **31**, runtimeVersion **1.0.5**, commit `b4f9269`.
 - **OTA decision: safe but not published.** Evidence: `app.json`, `eas.json` and
-  `package.json` are byte-identical between the newest finished preview build's commit
-  (`b4f9269`) and HEAD; `runtimeVersion` stays `1.0.5`; no new dependency, plugin or
-  permission. The publish itself failed locally:
+  `package.json` are byte-identical between that build's commit (`b4f9269`) and HEAD;
+  `runtimeVersion` stays `1.0.5`; no new dependency, plugin or permission. The publish
+  itself failed locally:
   - `eas update` (both platforms) → `expo export` crashed with
     `0xC0000005` while bundling;
   - `eas update --platform android` → killed at the tool's 5-minute cap twice;
@@ -86,8 +89,9 @@ Runtime 404/405/501 switches a flag off for the session; 5xx does not.
     Zone`, `Segmentation fault`, `fork: ENOENT/EAGAIN`), so no update group exists.
 - **Fallback APK build: not created.** `eas build --profile preview` reached
   "Uploaded to EAS 6s" and then died with `Fatal process out of memory: Zone`, before
-  creating the build; two other attempts segfaulted immediately. `eas build:list` still
-  shows no build for `65aa02f`.
+  creating the build; two other attempts segfaulted immediately, and one was cut off by a
+  disconnect at "Computing project fingerprint". `eas build:list` confirms **no build was
+  created** for `65aa02f`/`de931aa`.
 
 Exact commands to run on a machine with free memory (they need the already-signed-in
 EAS account on this computer):
@@ -105,8 +109,10 @@ eas build --platform android --profile preview --non-interactive
 ```
 
 Rollback target if an update is published: the branch's current group
-`883d0288-9c89-4554-ad96-1862486fc8a9` (runtimeVersion `1.0.4`) — republish or
-`eas update:rollback` against the preview branch.
+`883d0288-9c89-4554-ad96-1862486fc8a9` (runtimeVersion `1.0.4`) — `eas update:rollback`
+against the preview branch. Note the preview channel currently serves a `1.0.4` update, so
+the `1.0.5` build (versionCode 31) has never received an OTA; after the publish above it
+will get exactly this one.
 
 ## Remaining work
 
