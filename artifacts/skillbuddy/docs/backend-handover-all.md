@@ -1,0 +1,497 @@
+# Backend handover — everything the app is waiting for
+
+Audience: **Zeyshan** (backend). Source of every gap: Part 1 audit, Part 2 report and
+the later feedback rounds. Each gap lists **current behaviour → required behaviour →
+contract → validation/security → tests → app feature blocked**.
+
+Guiding rule for the app: every feature that depends on a missing endpoint stays
+404-tolerant. It hides itself or shows an honest "not available yet". It never shows a
+placeholder number as real data and never crashes.
+
+Deploy order is at the end, followed by one copy-paste message for Zeyshan and the list
+of decisions only the company can make.
+
+---
+
+## 1. SECURITY — skill-scoped job feed (P0, ship first)
+
+**Current behaviour.** `GET /api/v1/jobs/feed` (a.k.a. nearby/available jobs) accepts an
+optional list of `service_id`s. Without it the server sorts active skills first and then
+returns **all other active jobs**. A client-only token can call the same endpoint and get
+provider-shaped results. The app now guards its side (no feed request without approved
+skills, no feed request for a CLIENT session), but the app is not a security boundary.
+
+**Required behaviour.**
+- The feed is **provider-only**. A token whose active role is `CLIENT` → `403`
+  `{"detail": "Provider role required"}`.
+- `service_id` list is **required** for the provider feed. Empty/absent → `422` (or
+  `200` with `items: []` plus `reason: "no_skills"`). Never "all jobs".
+- Only services that are **approved and active for this provider** are honoured. A
+  `service_id` the provider is not approved for is ignored (not an error), so a stale
+  client cannot widen the feed.
+- Server-side filter is on the same `service_id` used by job creation, and jobs whose
+  service is inactive/archived are excluded.
+
+**Contract.**
+```http
+GET /api/v1/jobs/feed?service_id=3&service_id=7&lat=52.52&lng=13.40&radius_km=15&limit=20&offset=0
+Authorization: Bearer <provider token>
+
+200 {
+  "items": [ { "id": "...", "status": "OPEN", "service_id": 3, "scheduled_at": "...",
+               "expected_hours": 2.5, "address": {...}, "created_at": "..." } ],
+  "total": 41,
+  "limit": 20,
+  "offset": 0
+}
+403 {"detail": "Provider role required"}
+422 {"detail": "service_id is required"}
+```
+
+**Validation / security.** Role from the token, never from a query param. Ownership check
+that each `service_id` belongs to the provider. No address beyond what the job already
+exposes today.
+
+**Tests expected.** client-only token → 403; provider with no approved skills → empty +
+reason; two providers with different skills receive disjoint sets; a live job of an
+unapproved service never appears; pagination (`limit`/`offset`, `total`).
+
+**App feature blocked.** Available-jobs tab (locked state on 403/404 is already
+implemented). Until this lands, the feed can leak jobs that do not match the pilot.
+
+---
+
+## 2. Verification status, documents, consent
+
+**Current behaviour.** `GET /api/v1/users/verification-status?role=PROVIDER` does not
+exist (404). The app therefore reports `fromServer: false` and hides the "documents
+required" banner entirely. Document upload for permit/face exists only as a legacy
+both-sides endpoint. There is no consent record endpoint.
+
+**Required behaviour.**
+- A single read endpoint returning the real status per document kind and an overall
+  state, so the banner and the stepper can show truth.
+- Uploads to **private** storage, files never publicly listable, access only through
+  short-lived signed URLs bound to the owner (or an admin).
+- A consent record written when the pilot accepts the terms during the application.
+
+**Contract.**
+```http
+GET /api/v1/users/verification-status?role=PROVIDER
+200 {
+  "role": "PROVIDER",
+  "overall": "PENDING",              // NONE | PENDING | APPROVED | REJECTED
+  "documents": [
+    { "kind": "RESIDENCE_PERMIT", "status": "PENDING",
+      "uploaded_at": "2026-11-20T10:00:00Z", "reviewed_at": null,
+      "rejection_reason": null },
+    { "kind": "FACE_VIDEO", "status": "APPROVED", "uploaded_at": "...", "reviewed_at": "..." }
+  ],
+  "missing": ["RESIDENCE_PERMIT"]
+}
+
+POST /api/v1/users/documents        (multipart: kind, file[, side])
+201 { "id": "...", "kind": "RESIDENCE_PERMIT", "status": "PENDING",
+      "url": "https://…signed…", "expires_at": "..." }
+400 wrong mime / too large; 409 duplicate pending document
+
+POST /api/v1/users/consents
+{ "kind": "TERMS_AND_PRIVACY", "version": "2026-11-01", "accepted": true }
+201 { "id": "...", "accepted_at": "..." }
+```
+
+**Validation / security.** MIME sniffing (not the filename), size cap, one pending
+document per kind, private bucket, signed URL TTL ≤ 15 min, no public URL in any list
+response, admin review endpoint writes `reviewed_at` + `reviewer_id`.
+
+**Tests expected.** Owner sees own documents only; another user's document id → 404;
+signed URL expires; rejected document carries a reason; consent is append-only.
+
+**App features blocked.** Documents banner on post-job and bid screens (currently
+hidden), stepper document steps (show "Pending review" from local evidence only),
+`markDocumentSubmitted` becomes server truth.
+
+---
+
+## 3. Primary / secondary skill flag
+
+**Current behaviour.** `POST /api/v1/providers/me/skills` takes `{service_id}` and
+defaults `skill_type` to `PRIMARY`. `PATCH` accepts `skill_type`,
+`years_of_experience`, `is_active`. There is **no uniqueness rule**: several PRIMARY
+rows can exist at once. The app demotes the others client-side, which is not durable
+across devices.
+
+**Required behaviour.** Enforce at most one `PRIMARY` skill per provider inside a
+transaction, and expose an explicit ordering/priority field (or guarantee
+`skill_type` semantics).
+
+**Contract.**
+```http
+PATCH /api/v1/providers/me/skills/{id}
+{ "skill_type": "PRIMARY" }
+
+200 { "id": "...", "service_id": 3, "skill_type": "PRIMARY",
+      "years_of_experience": 4, "is_verified": true, "is_active": true }
+
+// when promoting to PRIMARY, the previously primary row is demoted in the same tx:
+200 { "id": "...", "skill_type": "PRIMARY", "demoted": ["skill-id-old"] }
+
+409 {"detail": "PRIMARY skill already exists"}   // only if demotion is refused
+422 invalid skill_type
+```
+
+**Validation / security.** Provider scope from the token; `years_of_experience` 0–80;
+soft delete (`is_active=false`) rather than hard delete when a job references the skill.
+
+**Tests expected.** Two concurrent promotes leave exactly one PRIMARY; demotion is
+visible on the next GET; a provider cannot patch another provider's skill (404).
+
+**App feature blocked.** Pilot stepper skills step works today by writing both rows and
+demoting locally; without the server rule another device can end up with two primaries.
+
+---
+
+## 4. Support tickets
+
+**Current behaviour.** No endpoint. The Support screen shows contact details and the
+legal pages only; the "open a ticket" path is absent.
+
+**Required behaviour.** Create + list own tickets, with category, subject, body, optional
+job reference and attachment ids; status transitions by support only.
+
+**Contract.**
+```http
+POST /api/v1/support/tickets
+{ "category": "PAYMENT", "subject": "...", "message": "...",
+  "job_id": "…optional…", "attachments": ["asset-id"] }
+201 { "id": "...", "status": "OPEN", "created_at": "..." }
+
+GET /api/v1/support/tickets?limit=20&offset=0
+200 { "items": [ { "id": "...", "subject": "...", "status": "OPEN",
+                   "created_at": "...", "updated_at": "..." } ], "total": 3 }
+```
+
+**Validation / security.** Authenticated; a ticket is readable only by its author and
+support; attachments owned by the author; rate limit per user (e.g. 5/hour) to stop
+abuse; message length caps.
+
+**Tests expected.** Author isolation (404 for a foreign ticket id), rate limit, status
+transitions rejected from the client.
+
+**App feature blocked.** Support entry in profile; today it opens mail/phone only.
+
+---
+
+## 5. Payout account (IBAN) with encrypted storage and masked output
+
+**Current behaviour.** No payout-account endpoint. The app has no place to enter an IBAN
+(the wallet screen is read-only).
+
+**Required behaviour.** Store the IBAN encrypted at rest (KMS/envelope, never plaintext
+logs), return only a masked form, allow replace but never read-back of the full value.
+
+**Contract.**
+```http
+GET /api/v1/providers/me/payout-account
+200 { "iban_masked": "DE89 **** **** **** 3000", "holder_name": "A. Beispiel",
+      "status": "VERIFIED", "updated_at": "..." }
+404 {"detail": "No payout account"}          // app shows the empty state
+
+PUT /api/v1/providers/me/payout-account
+{ "iban": "DE89370400440532013000", "holder_name": "A. Beispiel" }
+200 { "iban_masked": "DE89 **** **** **** 3000", "status": "PENDING_VERIFICATION" }
+422 invalid IBAN (checksum), invalid holder name
+```
+
+**Validation / security.** IBAN checksum validation server-side; encryption at rest;
+`iban` never appears in responses, logs, analytics, error traces or admin list views;
+audit row for each change; only the owner may read/write.
+
+**Tests expected.** Full IBAN never in any response/log; checksum rejection; masked
+output stable; two users cannot see each other's account.
+
+**App feature blocked.** Payout settings screen (not built, because there is nowhere to
+save to). This is legal/finance-sensitive: needs company sign-off too.
+
+---
+
+## 6. Client public profile (contract already in `docs/backend-patches/part1.md` §6)
+
+**Current behaviour.** 404. `GET /jobs/{id}/client-profile` and the paginated reviews
+endpoint are missing, so the app hides the "Client" card and the client-profile screen
+entirely.
+
+**Required behaviour.** For the **assigned pilot** (and only for a job where a bid was
+placed), return a privacy-limited client profile and a paginated review list. Never the
+client's full name, address, email or phone.
+
+**Contract.**
+```http
+GET /api/v1/jobs/{job_id}/client-profile
+200 {
+  "client_id": "...",
+  "first_name": "Anna",
+  "last_initial": "B",
+  "member_since": "2025-03-01",
+  "rating_avg": 4.8,
+  "rating_count": 12,
+  "total_jobs": 19,
+  "credibility": "HIGH",          // HIGH | MEDIUM | LOW | UNKNOWN
+  "review_count": 12
+}
+403 not the assigned/participating pilot
+404 job or profile not available
+
+GET /api/v1/clients/{client_id}/reviews?limit=10&offset=0
+200 { "items": [ { "id": "...", "rating": 5, "comment": "...",
+                   "created_at": "...", "pilot_first_name": "T.", "service_id": 3 } ],
+      "total": 12, "limit": 10, "offset": 0 }
+```
+
+**Validation / security.** Authorization is per job participation, not a global client
+directory. No enumeration: a client id from another job must 404. `comment` may be empty.
+Do not expose the client's average from a different role.
+
+**Tests expected.** Assigned pilot 200; unrelated pilot 403; client-only token 403;
+404 pass-through; review pagination and total; no PII leakage in the payload.
+
+**App feature blocked.** Client card on job details/bid + client profile screen (built,
+hidden until data exists).
+
+---
+
+## 7. Weekly earnings aggregate (and the arithmetic that must be decided)
+
+**Current behaviour.** `GET /api/v1/wallet/provider` returns `balance` and a flat
+`transactions[]` with `transaction_type ∈ {ESCROW_RELEASE, CANCELLATION_COMPENSATION,
+ADJUSTMENT}`. There is no weekly aggregate, no penalty/refund/commission/VAT type, and no
+payout history. The app therefore computes only two figures (sum of `ESCROW_RELEASE`,
+sum of `CANCELLATION_COMPENSATION`) for the selected week and shows "Not available yet"
+for penalties, refunds, commission and VAT. It does **not** derive percentages.
+
+**Required behaviour.** One endpoint per week that returns the five figures **plus the
+rows they came from**, and the payout list.
+
+**Contract.**
+```http
+GET /api/v1/providers/me/earnings?week_start=2026-11-23
+200 {
+  "week_start": "2026-11-23", "week_end": "2026-11-30",
+  "currency": "EUR",
+  "total_earnings": "145.00",
+  "penalty_deductions": "0.00",
+  "refunds": "0.00",
+  "platform_commission": "7.25",
+  "vat": "1.38",
+  "net_payout": "136.37",
+  "rows": {
+    "earnings": [...], "penalties": [...], "refunds": [...],
+    "commission": [...], "vat": [...]
+  },
+  "payouts": [ { "id": "...", "amount": "136.37", "paid_at": "...", "status": "PAID" } ]
+}
+```
+
+**The arithmetic is currently inconsistent — the backend must own the formula.**
+The Dev Modules payout example is `30 − 0.99 − 1.50 = 27.51`, not `27.60`, and 5% of
+24.19 is 1.21, not 1.50. So the rounding rule has to be written down and applied
+server-side:
+1. is commission computed on the gross job amount or on the amount after refunds;
+2. is VAT computed on commission, on the job amount, or reverse-charged;
+3. rounding per row then sum, or sum then round (must be one of them, documented);
+4. which transaction types feed `penalty_deductions` and `refunds` (new enum values are
+   needed: `PENALTY`, `REFUND`, `COMMISSION`, `VAT`).
+
+**Validation / security.** Provider scope from the token; week boundaries in the
+provider's timezone (state which); amounts as decimal strings with 2 dp; money never in
+floats in the DB.
+
+**Tests expected.** Empty week → zeros with an explicit `"empty": true`; a week with only
+an escrow release; VAT/commission fixture from the documented formula; timezone edge at
+Monday 00:00; no cross-provider rows.
+
+**App feature blocked.** Earnings overview honesty (app-side done: only provable sums).
+
+---
+
+## 8. Cancellation quote with tier and `hours_until_start` (+ €10 pilot share)
+
+**Current behaviour.** `GET /api/v1/jobs/{id}/cancellation-quote` is called but the app
+must fall back to local constants (under 12 h = €10, under 24 h = €5, otherwise none)
+when the endpoint 404s. The pilot's share of the fee is not exposed.
+
+**Required behaviour.** The quote endpoint returns the tier, the hours until start, the
+amount the client pays, the pilot's compensation share (€10 of a €10 fee, etc.) and
+whether the job even has an assigned provider.
+
+**Contract.**
+```http
+GET /api/v1/jobs/{job_id}/cancellation-quote
+200 {
+  "charge_type": "FEE",            // NONE | FEE
+  "tier": "UNDER_12H",             // NONE | UNDER_24H | UNDER_12H
+  "hours_until_start": 8.4,
+  "amount": "10.00",
+  "currency": "EUR",
+  "pilot_compensation": "10.00",
+  "assigned_provider": true
+}
+200 { "charge_type": "NONE", "tier": "NONE", "hours_until_start": 40,
+      "amount": "0.00", "pilot_compensation": "0.00", "assigned_provider": false }
+```
+
+**Validation / security.** Only the job's client may ask; the amount is computed
+server-side at confirm time (the quote is advisory, the confirm response is truth);
+cancelling twice must not charge twice (idempotency key).
+
+**Tests expected.** Boundary at exactly 12 h and 24 h; no-provider job never charges;
+confirm response contains the charged amount; double confirm is idempotent.
+
+**App feature blocked.** Cancel screen notice (app-side done with fallback constants and
+"No cancellation fee" for `NONE`).
+
+---
+
+## 9. Multi-status job history list with `total`
+
+**Current behaviour.** There is no multi-status filter, so the app merges several
+single-status requests with per-status offsets and de-duplicates by date. It works but it
+is N requests per page and ordering is only as stable as the server's per-status order.
+
+**Required behaviour.** One endpoint with a status list, stable ordering and a total.
+
+**Contract.**
+```http
+GET /api/v1/jobs?role=CLIENT&status=COMPLETED,APPROVED,CANCELLED&limit=20&offset=0&sort=scheduled_at:desc
+200 { "items": [ { "id": "...", "status": "COMPLETED", "scheduled_at": "...",
+                   "service_id": 3, "amount": "30.00" } ],
+      "total": 57, "limit": 20, "offset": 0 }
+```
+
+**Validation / security.** Role scope from the token; unknown status → 422; stable
+tie-breaker (`scheduled_at DESC, id DESC`) so offset pagination cannot duplicate rows.
+
+**Tests expected.** No duplicates across pages while rows are inserted; `total`
+consistent; unknown status rejected; client sees only own jobs.
+
+**App feature blocked.** History pagination (app-side merge implemented and tested, but
+it degrades with many statuses).
+
+---
+
+## 10. Cross-job client dues and plan eligibility
+
+**Current behaviour.** `GET /payments/options?job_id=` exposes per-job plans
+(`due_days`, upfront/pay-later/instalments). There is no cross-job dues list and no
+eligibility endpoint, so the app shows the honest note "Upcoming dues across jobs are not
+available from the API yet" and emits no cross-job reminder.
+
+**Required behaviour.** A dues list and a plan-eligibility check, both per client.
+
+**Contract.**
+```http
+GET /api/v1/payments/dues?limit=20&cursor=...
+200 { "items": [ { "job_id": "...", "amount": "30.00", "due_date": "2026-12-01",
+                   "status": "DUE", "plan": "PAY_LATER" } ], "next_cursor": null }
+
+GET /api/v1/payments/eligibility?job_id=...&plan=INSTALMENTS
+200 { "eligible": false, "reason": "INSUFFICIENT_HISTORY",
+      "max_instalments": 0 }
+```
+
+**Validation / security.** Client scope from the token; amounts server-computed; no
+enumeration of other clients' dues.
+
+**Tests expected.** Only own dues; eligibility reason codes stable; overdue flag by
+server date, not device date.
+
+**App feature blocked.** Cross-job payment reminders and the plan selector's honest
+disabled state.
+
+---
+
+## 11. Provider on-time and cancellation metrics
+
+**Current behaviour.** The reputation card shows "—" with the footnote that the server
+cannot compute on-time arrival and cancellation rate. There is no endpoint.
+
+**Required behaviour.** Return the two rates plus the sample size, or `null` when the
+sample is too small.
+
+**Contract.**
+```http
+GET /api/v1/providers/me/metrics
+200 { "on_time_rate": 0.94, "on_time_sample": 34,
+      "cancellation_rate": 0.03, "cancellation_sample": 34,
+      "updated_at": "2026-11-27T09:00:00Z" }
+200 { "on_time_rate": null, "on_time_sample": 2,
+      "cancellation_rate": null, "cancellation_sample": 2 }
+```
+
+**Validation / security.** Provider scope from the token; `null` (not 0) below a
+documented minimum sample; rates 0..1 with 2 dp.
+
+**Tests expected.** Small sample returns null; rates match a built fixture; no
+cross-provider aggregation.
+
+**App feature blocked.** Reputation card metrics (app shows "—" honestly).
+
+---
+
+## Deploy order
+
+1. **§1 skill-scoped feed + client 403** — security, ship alone, app already guards.
+2. **§2 verification/documents/consent** — unblocks the banner and stepper truth.
+3. **§3 primary/secondary skill** — small, unblocks cross-device correctness.
+4. **§8 cancellation quote** — money already handled client-side; server truth first.
+5. **§9 multi-status history** — removes N-requests-per-page.
+6. **§7 earnings aggregate** — needs the rounding decision from the company first.
+7. **§6 client profile**, **§4 support tickets**, **§10 dues/eligibility** — feature
+   unlocks, no dependency between them.
+8. **§5 payout account**, **§11 metrics** — sensitive/lower urgency.
+
+Every step is additive: the app tolerates 404 on all of them, so the order can change if
+something blocks.
+
+---
+
+## Copy-paste message for Zeyshan
+
+> Hi Zeyshan, the mobile app for Parts 1–2 is finished and the full backend backlog is in
+> `docs/backend-handover-all.md` (each item has current behaviour, required behaviour,
+> request/response JSON, validation and the tests we expect). Please start with §1: make
+> `GET /jobs/feed` provider-only (403 for a CLIENT token) and require an approved
+> `service_id` list so it never falls back to "all jobs" — that is a security issue, the
+> app already guards its side but the API must enforce it. Then §2 (verification-status +
+> private document upload + consent) and §3 (one PRIMARY skill per provider, enforced in
+> a transaction). §7 needs a written rounding rule first: the payout example
+> `30 − 0.99 − 1.50 = 27.51` does not match `27.60`, and 5% of 24.19 is 1.21, not 1.50,
+> so tell us which base and rounding the commission/VAT use. Everything else is additive
+> and the current app build tolerates a 404 on every endpoint, so we can ship in the
+> order listed at the end of the doc. Thanks!
+
+---
+
+## Needs company input (not backend work)
+
+- **Legal texts**: Terms of Service, Privacy Policy and the cookie/analytics stance — the
+  app links to placeholders today.
+- **Support contact**: the real support email and phone number shown on the Support
+  screen and in error states.
+- **KYC/biometric consent wording**: what the face video is used for, retention period,
+  who can view it, deletion on request — plus the DPIA and the lawful basis. Do not
+  collect the face video before this exists in writing.
+- **`EMERGENCY_NUMBER`**: confirm the number the SOS button dials per country
+  (112 in the EU is assumed but must be confirmed, including any non-EU launch market).
+- **Cancellation fee split**: confirm the pilot's €10 share and whether the fee is a
+  credit or a cash transfer.
+- **Commission/VAT formula**: the rounding rule referenced in §7.
+- **Payout provider**: who holds the IBAN encryption keys and who can decrypt for a
+  payout run.
+
+## Deferred items (see `docs/part2-readiness.md`)
+
+- Captcha / bot protection on signup and bid creation.
+- Google sign-in and Apple sign-in.
+- Automatic liveness detection (the current face video is a manual review artifact).
+- Push notifications (reminders are in-app only today).
