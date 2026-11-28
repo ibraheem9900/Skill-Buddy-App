@@ -49,6 +49,15 @@ export interface PostAddressForm {
   postalCode: string;
   landmark: string;
   formattedAddress: string;
+  /**
+   * Exact coordinates of the place picked in Google Places search. NOT part of
+   * the wire body — the caller passes them to the payload builder. Null when
+   * the user has not picked a place yet.
+   */
+  latitude?: number | null;
+  longitude?: number | null;
+  /** Google place id, kept for the delivery report only (the API has no field). */
+  placeId?: string | null;
 }
 
 /** The subset of a job address taken from the chosen saved address. */

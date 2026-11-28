@@ -334,7 +334,9 @@ export type JobStatusLabelKey =
   | 'status_closed'
   | 'status_cancelled'
   | 'status_cancelled_by_client'
-  | 'status_cancelled_by_provider';
+  | 'status_cancelled_by_provider'
+  | 'mst_disputed_by_client'
+  | 'mst_disputed_by_provider';
 
 const STATUS_LABEL_KEY: Record<JobApiStatus, JobStatusLabelKey> = {
   DRAFT: 'status_draft',
@@ -352,6 +354,8 @@ const STATUS_LABEL_KEY: Record<JobApiStatus, JobStatusLabelKey> = {
   CANCELLED: 'status_cancelled',
   CANCELLED_BY_CLIENT: 'status_cancelled_by_client',
   CANCELLED_BY_PROVIDER: 'status_cancelled_by_provider',
+  DISPUTED_BY_CLIENT: 'mst_disputed_by_client',
+  DISPUTED_BY_PROVIDER: 'mst_disputed_by_provider',
 };
 
 /**
@@ -396,6 +400,8 @@ const STATUS_TONE: Record<JobApiStatus, JobStatusTone> = {
   CANCELLED: 'destructive',
   CANCELLED_BY_CLIENT: 'destructive',
   CANCELLED_BY_PROVIDER: 'destructive',
+  DISPUTED_BY_CLIENT: 'destructive',
+  DISPUTED_BY_PROVIDER: 'destructive',
 };
 
 /** Shared tone for a status badge; neutral for unknown/missing values. */

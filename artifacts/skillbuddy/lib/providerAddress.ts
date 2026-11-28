@@ -205,7 +205,8 @@ export function validateAddressForm(values: AddressFormValues): {
  *  is sent explicitly — never a diff against a stale snapshot. */
 export interface AddressWriteBody {
   country_id: number;
-  county_id: number;
+  /** Nullable: the live schema accepts a null county (Estonia uses Harju). */
+  county_id: number | null;
   city_id: number;
   street_address: string;
   house_number: string | null;
@@ -227,7 +228,7 @@ const emptyToNull = (value: string): string | null => {
  * the Gulf of Guinea), and the caller has already been told to fix a half pair.
  */
 export function buildAddressWriteBody(
-  values: AddressFormValues & { countryId: number; countyId: number; cityId: number }
+  values: AddressFormValues & { countryId: number; countyId: number | null; cityId: number }
 ): AddressWriteBody {
   const coords = addressCoordinatesFromForm(values.latitude, values.longitude);
 

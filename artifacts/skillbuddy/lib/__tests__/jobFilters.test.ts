@@ -244,7 +244,8 @@ const POPUPS = [
   // time-range sheet were REMOVED from the wizard; their replacements are
   // audited here instead.
   'components/TaskEditSheet.tsx',
-  'components/AddressFormModal.tsx',
+  // components/AddressFormModal.tsx was the wizard-only address form; it is gone
+  // and every Add/Edit address now opens components/AddressEditorScreen.
   'components/JobsFilterSheet.tsx',
   'components/ServicePickerSheet.tsx',
   'components/AcceptBidSheet.tsx',

@@ -55,6 +55,35 @@ export const NEARBY_POLL_MS = 20_000;
  */
 export const NEARBY_VISIBILITY_PHRASE = 'not visible for nearby jobs';
 
+/**
+ * A row of GET /api/v1/providers/me/skills, narrowed to the fields the feed
+ * needs. The live schema has `is_verified` (admin approval) and `is_active`.
+ */
+export interface ProviderSkillLike {
+  service_id?: number | null;
+  is_active?: boolean | null;
+  is_verified?: boolean | null;
+}
+
+/**
+ * The service ids the feed may request: APPROVED (verified) and ACTIVE skills
+ * only. A pending certification is not a registered skill yet, so it must not
+ * widen the feed.
+ */
+export function approvedSkillServiceIds(
+  skills: readonly ProviderSkillLike[] | null | undefined
+): number[] {
+  if (!Array.isArray(skills)) return [];
+  const ids = new Set<number>();
+  for (const skill of skills) {
+    if (!skill || skill.is_active !== true || skill.is_verified !== true) continue;
+    if (typeof skill.service_id === 'number' && Number.isInteger(skill.service_id) && skill.service_id > 0) {
+      ids.add(skill.service_id);
+    }
+  }
+  return Array.from(ids).sort((a, b) => a - b);
+}
+
 /** One item of GET /providers/me/nearby-jobs, exactly as the schema types it. */
 export interface NearbyJob {
   job_id: number;

@@ -83,11 +83,17 @@ export function validateCancelReason(reason: string | null | undefined): CancelR
  * Only called once `validateCancelReason` has passed, so a rejected reason can never be
  * sent.
  */
-export function buildCancelRequest(reason: string, notes?: string | null): JobCancelRequest {
+export function buildCancelRequest(
+  reason: string,
+  notes?: string | null,
+  acknowledgeFee = false
+): JobCancelRequest {
   const trimmedNotes = (notes ?? '').trim();
   return {
     reason: reason.trim(),
     notes: trimmedNotes.length > 0 ? trimmedNotes : null,
+    // Only sent when the client confirmed a quoted fee; the schema's default is false.
+    ...(acknowledgeFee ? { acknowledge_fee: true } : {}),
   };
 }
 

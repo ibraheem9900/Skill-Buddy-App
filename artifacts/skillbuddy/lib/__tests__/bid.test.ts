@@ -68,6 +68,7 @@ import {
   isValidBidId,
   shouldOfferBidAdjust,
   canWithdrawBid,
+  bidWithdrawFailureKey,
   WITHDRAW_BID_ACTION_KEY,
   acceptBidErrorKey,
   acceptBidFailureMessage,
@@ -1359,6 +1360,20 @@ eq(
   ]).length,
   1
 );
+
+/* ─────────────────────────────────────────── Withdraw failure copy — bidWithdrawFailureKey ── */
+
+/* The live schema documents only 200 for the withdraw POST, so every refusal is
+   phrased as a possibility, and the backend's own text still wins upstream. */
+eq('a 422 withdrawal asks the provider to retry', bidWithdrawFailureKey('invalid'), 'jobd_withdraw_err_invalid');
+eq('a 400 withdrawal reads the same', bidWithdrawFailureKey('badrequest'), 'jobd_withdraw_err_invalid');
+eq('a state conflict says the bid can no longer be withdrawn', bidWithdrawFailureKey('conflict'), 'jobd_withdraw_err_notallowed');
+eq('a 403 names the activation rule', bidWithdrawFailureKey('forbidden'), 'jobd_withdraw_err_forbidden');
+eq('a missing bid says so', bidWithdrawFailureKey('notfound'), 'jobd_withdraw_err_notfound');
+eq('no connection says nothing was withdrawn', bidWithdrawFailureKey('network'), 'jobd_withdraw_err_network');
+eq('a 5xx falls back to the generic line', bidWithdrawFailureKey('server'), 'jobd_withdraw_err_server');
+eq('an unknown bucket falls back too', bidWithdrawFailureKey('teapot'), 'jobd_withdraw_err_server');
+eq('a null bucket falls back too', bidWithdrawFailureKey(null), 'jobd_withdraw_err_server');
 
 /* ------------------------------------------------------------------ report */
 

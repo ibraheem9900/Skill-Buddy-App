@@ -431,6 +431,43 @@ const BID_NEXT_STEP: Record<BidStatus, BidNextStepKey> = {
 /** The one exported action for the Withdraw Bid feature, wired through canWithdrawBid. */
 export const WITHDRAW_BID_ACTION_KEY: unique symbol = Symbol('withdrawBidAction');
 
+/** The translated failure copy for a refused withdrawal, by failure bucket. */
+export type BidWithdrawFailureKey =
+  | 'jobd_withdraw_err_invalid'
+  | 'jobd_withdraw_err_notallowed'
+  | 'jobd_withdraw_err_forbidden'
+  | 'jobd_withdraw_err_notfound'
+  | 'jobd_withdraw_err_network'
+  | 'jobd_withdraw_err_server';
+
+/**
+ * Which translated line a refused Withdraw Bid shows.
+ *
+ * The live schema documents only 200 for POST /jobs/{job_id}/bids/{bid_id}/withdraw,
+ * so nothing about HOW it refuses is claimed: a 422 is a rejected request, a
+ * 409/400 is "this state no longer allows it" (the window closed or the client
+ * decided), a 403 is the backend's own rule (the provider is not active), and a
+ * missing bid or connection keeps their own lines. The backend's readable text,
+ * when it sends one, still wins over all of these in the screen.
+ */
+export function bidWithdrawFailureKey(kind: string | null | undefined): BidWithdrawFailureKey {
+  switch (kind) {
+    case 'invalid':
+    case 'badrequest':
+      return 'jobd_withdraw_err_invalid';
+    case 'conflict':
+      return 'jobd_withdraw_err_notallowed';
+    case 'forbidden':
+      return 'jobd_withdraw_err_forbidden';
+    case 'notfound':
+      return 'jobd_withdraw_err_notfound';
+    case 'network':
+      return 'jobd_withdraw_err_network';
+    default:
+      return 'jobd_withdraw_err_server';
+  }
+}
+
 
 /**
  * The translated "what happens next" line for a status, or null for a value the

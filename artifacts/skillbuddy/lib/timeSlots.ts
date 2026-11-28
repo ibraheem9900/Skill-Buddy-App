@@ -114,6 +114,21 @@ export function hasClientSlots(): boolean {
   return CLIENT_SLOTS.length > 0;
 }
 
+/**
+ * Does this server row represent the WHOLE working day?
+ *
+ * GET /time-slots ships SIX rows: the five 3-hour client windows AND one
+ * 8:00 AM - 11:00 PM row (code/label "ANYTIME"). Only the five windows are
+ * chips in the wizard — the full day is the "Anytime" chip the app draws
+ * itself — so the full-day row must never be rendered a second time. This one
+ * predicate is what keeps the duplicate "8:00 AM - 11:00 PM" chip out of every
+ * slot grid (single day, multiple days, Edit-day sheet).
+ */
+export function isAnytimeLikeSlot(entry: ClientSlot): boolean {
+  if (/anytime|full.?day|all.?day/i.test(`${entry.key} ${entry.label}`)) return true;
+  return entry.startMinutes <= 8 * 60 && entry.endMinutes >= DAY_END_MINUTES;
+}
+
 /** The window containing this clock reading (start ≤ m < end), or null. */
 export function slotContaining(minutes: number | null): ClientSlot | null {
   if (minutes === null) return null;

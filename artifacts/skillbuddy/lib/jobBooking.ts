@@ -47,6 +47,7 @@ import {
   selectionWindowOf,
   slotByKey as timeSlotByKey,
   slotContaining,
+  isAnytimeLikeSlot,
 } from '@/lib/timeSlots';
 
 /** The wizard's form-level booking choice (the API value is derived from it). */
@@ -108,9 +109,24 @@ export interface FixedSlot {
   end: ClockTime;
 }
 
-/** The API slots in the wizard shape. Empty until useTimeSlots has loaded. */
+/**
+ * The FIVE client windows in the wizard shape, in the server's sort order.
+ *
+ * Empty until useTimeSlots has loaded. The server also ships a full-day
+ * "ANYTIME" row (8:00 AM - 11:00 PM); it is filtered out here so the grid holds
+ * exactly 8-11 / 11-2 / 2-5 / 5-8 / 8-11 plus the app's own "Anytime" chip and
+ * never the duplicate "8:00 AM - 11:00 PM" chip. A repeated code is dropped too,
+ * so every chip has ONE stable id (the API code, which is also the selection
+ * value sent in `time_slots`).
+ */
 export function fixedSlots(): FixedSlot[] {
-  return CLIENT_SLOTS.map((entry) => ({
+  const seen = new Set<string>();
+  return CLIENT_SLOTS.filter((entry) => {
+    if (isAnytimeLikeSlot(entry)) return false;
+    if (seen.has(entry.key)) return false;
+    seen.add(entry.key);
+    return true;
+  }).map((entry) => ({
     key: entry.key,
     start: { hour: entry.start.hour, minute: entry.start.minute },
     end: { hour: entry.end.hour, minute: entry.end.minute },

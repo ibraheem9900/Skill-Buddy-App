@@ -21,6 +21,13 @@ const testDir = path.join(projectRoot, 'lib', '__tests__');
 const outDir = path.join(testDir, '.out');
 
 const TEST_FILES = [
+  'round3Identity.test.js',
+  'round3Safety.test.js',
+  'round4Part2.test.js',
+  'round5Release.test.js',
+  'bidsAdapter.test.js',  'apiUnits.test.js',
+  'apiErrors.test.js',
+  'dayApi.test.js',
   'jobAddressUpdate.test.js',
   'jobStatus.test.js',
   'round19.test.js',
@@ -69,6 +76,7 @@ const TEST_FILES = [
   'fetchRetry.test.js',
   'countdown.test.js',
   'addressFormat.test.js',
+  'addressSave.test.js',
   'hiddenJobs.test.js',
   'geocode.test.js',
   'addressOwnership.test.js',
@@ -88,11 +96,20 @@ const TEST_FILES = [
   'feedback.test.js',
   'taskFeedback.test.js',
   'disputeImages.test.js',
+  'places.test.js',
+  'addressMap.test.js',
   'reviewPhotos.test.js',
   'mediaGallery.test.js',
   'myMedia.test.js',
   'mediaEdit.test.js',
   'reviews.test.js',
+  'paymentPricing.test.js',
+  'paymentCard.test.js',
+  'bossFeedback.test.js',
+  'round2Hours.test.js',
+  'round2Navigation.test.js',
+  'round2CancelReputation.test.js',
+  'round2Home.test.js',
 ];
 
 const VERBOSE = process.argv.includes('--verbose') || process.argv.includes('-v');

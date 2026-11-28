@@ -20,6 +20,10 @@
   },
   "files": [
     "./node-shims.d.ts",
+    "./bidsAdapter.test.ts",
+    "./apiUnits.test.ts",
+    "./apiErrors.test.ts",
+    "./dayApi.test.ts",
     "./jobAddressUpdate.test.ts",
     "./jobRestartTimer.test.ts",
     "./jobConvert.test.ts",
@@ -67,6 +71,7 @@
     "./fetchRetry.test.ts",
     "./countdown.test.ts",
     "./addressFormat.test.ts",
+    "./addressSave.test.ts",
     "./hiddenJobs.test.ts",
     "./geocode.test.ts",
     "./addressOwnership.test.ts",
@@ -91,6 +96,19 @@
     "./mediaGallery.test.ts",
     "./myMedia.test.ts",
     "./mediaEdit.test.ts",
-    "./reviews.test.ts"
+    "./reviews.test.ts",
+    "./paymentPricing.test.ts",
+    "./paymentCard.test.ts",
+    "./bossFeedback.test.ts",
+    "./round2Hours.test.ts",
+    "./round2Navigation.test.ts",
+    "./round2CancelReputation.test.ts",
+    "./round2Home.test.ts",
+    "./places.test.ts",
+    "./addressMap.test.ts",
+    "./round3Identity.test.ts",
+    "./round3Safety.test.ts",
+    "./round4Part2.test.ts",
+    "./round5Release.test.ts"
   ]
 }

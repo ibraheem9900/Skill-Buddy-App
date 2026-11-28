@@ -17,6 +17,7 @@ import {
   formatLocalDateTime,
   formatTimeLabel,
   formatWindowLabel,
+  isAnytimeLikeSlot,
   localStartOf,
   maxHoursForStart,
   minutesOf,
@@ -87,6 +88,24 @@ eq(
   true
 );
 eq('an unknown key is null', slotByKey('slot_9_10'), null);
+
+/* ── FIX 1: the server's full-day row is never a chip ────────────────────── */
+eq(
+  'the full-day ANYTIME row is recognised by its code',
+  isAnytimeLikeSlot({ ...CLIENT_SLOTS[0], key: 'ANYTIME', label: '8:00 AM - 11:00 PM' }),
+  true
+);
+eq(
+  'the full-day row is recognised by its window alone',
+  isAnytimeLikeSlot({ ...CLIENT_SLOTS[0], key: 'FULL', label: '', startMinutes: 480, endMinutes: DAY_END_MINUTES }),
+  true
+);
+eq('a normal 3-hour window is a chip', isAnytimeLikeSlot(CLIENT_SLOTS[0]), false);
+eq(
+  'no real client window is mistaken for the full day',
+  CLIENT_SLOTS.every((entry) => !isAnytimeLikeSlot(entry)),
+  true
+);
 
 // Containment: the window's start is inside it, its end is not.
 eq('8:00 AM is in the first window', slotContaining(480)?.key, 'MORNING');

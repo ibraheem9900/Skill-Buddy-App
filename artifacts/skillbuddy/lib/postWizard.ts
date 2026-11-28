@@ -586,6 +586,13 @@ export function toggleTaskSlot(
       codes = allSlotCodes();
       action = 'added';
     }
+  } else if (isAllDaySlots(current)) {
+    // Tapping ONE window while the day carries Anytime (all five) SWITCHES the
+    // day to that window alone. Removing one code from "the whole day" is not a
+    // choice the client can mean, and it used to leave an ambiguous 4/5 state
+    // where the five chips still looked selected.
+    codes = [time.key];
+    action = 'added';
   } else if (current.includes(time.key)) {
     codes = current.filter((code) => code !== time.key);
     action = 'removed';

@@ -217,9 +217,10 @@ eq(
 check('a full day is recognised as all-day', isAllDaySlots(slotCodesOf(tasksForDay(anytime.tasks, '2026-10-28')[0])));
 eq('and never contains ANYTIME', slotCodesOf(tasksForDay(anytime.tasks, '2026-10-28')[0]).includes('ANYTIME'), false);
 
-// Tapping Anytime again clears the set; a regular window then re-adds one.
+// FIX 2: a window tapped while the day carries Anytime SWITCHES the day to
+// that window alone (never an ambiguous four-of-five selection).
 const afterAnytime = toggleTaskSlot(anytime.tasks, day28, SLOT_17_20);
-eq('tapping one of the all-day slots removes just that slot', slotCodesOf(tasksForDay(afterAnytime.tasks, '2026-10-28')[0]).join(','), 'MORNING,MIDDAY,AFTERNOON,NIGHT');
+eq('one window tap on an all-day day leaves that window alone', slotCodesOf(tasksForDay(afterAnytime.tasks, '2026-10-28')[0]).join(','), 'EVENING');
 eq('the task is still one per day', tasksForDay(afterAnytime.tasks, '2026-10-28').length, 1);
 
 // All five fit on one card; a sixth is impossible because there are only five.
@@ -234,8 +235,10 @@ eq('the all-day tap on an already full day clears it', sixth.action, 'removed');
 eq('leaving an empty (untimed) task for the day', slotCodesOf(tasksForDay(sixth.tasks, '2026-10-28')[0]).length, 0);
 
 // Deleting ONE slot keeps the day and its other slots.
+// All five windows tapped one by one are the same state as Anytime (the wire
+// has no separate code), so one more tap switches to that window alone.
 const pruned = toggleTaskSlot(capped, day28, SLOT_11_14).tasks;
-eq('one slot is deleted', slotCodesOf(tasksForDay(pruned, '2026-10-28')[0]).length, 4);
+eq('one window tap on a five-window day leaves that window', slotCodesOf(tasksForDay(pruned, '2026-10-28')[0]).join(','), 'MIDDAY');
 eq('its date survives', distinctDayCount(pruned), 1);
 eq('removing the whole day drops one card', removeTaskDraft(pruned, tasksForDay(pruned, '2026-10-28')[0].key).length, 0);
 
