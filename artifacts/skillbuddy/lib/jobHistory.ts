@@ -69,6 +69,64 @@ export function mergeHistoryPages<T extends HistoryRow>(pages: T[][]): T[] {
 
 export const HISTORY_PAGE_SIZE = 20;
 
+/* ─────────────────────────────────────── Part 3: the "/successful/" view ──
+ * The project document defines a SUCCESSFUL task as **Approved or Closed**.
+ * The live JobStatus enum also has COMPLETED and AUTO_APPROVED; the document
+ * does not name them, so they are deliberately NOT counted as successful here
+ * (reported as a mismatch for the boss in docs/part3-report.md). `EXPIRED` does
+ * not exist in the live enum at all, so the Expired chip can only ever be empty.
+ */
+
+export const SUCCESSFUL_STATUSES = ['APPROVED', 'CLOSED'] as const;
+
+export const CANCELLED_STATUSES = ['CANCELLED', 'CANCELLED_BY_CLIENT', 'CANCELLED_BY_PROVIDER'] as const;
+
+/** No EXPIRED value exists in the live enum (verified in openapi.json). */
+export const EXPIRED_STATUS_AVAILABLE = false;
+
+export type HistoryFilter = 'successful' | 'all' | 'cancelled' | 'expired';
+
+/** The chips, in display order; "Successful" is the documented default. */
+export const HISTORY_FILTERS: readonly HistoryFilter[] = ['successful', 'all', 'cancelled', 'expired'];
+
+export function isSuccessfulStatus(status: unknown): boolean {
+  return typeof status === 'string' && (SUCCESSFUL_STATUSES as readonly string[]).includes(status);
+}
+
+/** Narrow merged history rows to one chip. Unknown/expired → []. */
+export function filterHistoryRows<T extends { status?: string | null }>(
+  rows: readonly T[],
+  filter: HistoryFilter
+): T[] {
+  const list = Array.isArray(rows) ? rows : [];
+  switch (filter) {
+    case 'all':
+      return list.slice();
+    case 'successful':
+      return list.filter((row) => isSuccessfulStatus(row.status));
+    case 'cancelled':
+      return list.filter(
+        (row) => typeof row.status === 'string' && (CANCELLED_STATUSES as readonly string[]).includes(row.status)
+      );
+    case 'expired':
+      return list.filter((row) => row.status === 'EXPIRED'); // never present today
+    default:
+      return [];
+  }
+}
+
+/**
+ * The small summary line above the list. Only the COUNT is real: GET /api/v1/jobs
+ * returns no money field per row, so a "total spent" figure would have to be
+ * invented — it stays null and the UI simply omits it.
+ */
+export function summarizeHistory<T extends { status?: string | null }>(
+  rows: readonly T[],
+  filter: HistoryFilter = 'successful'
+): { count: number; spentCents: number | null } {
+  return { count: filterHistoryRows(rows, filter).length, spentCents: null };
+}
+
 export interface HistoryCursor {
   status: HistoryStatus;
   /** Next offset to request for this status. */

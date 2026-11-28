@@ -109,6 +109,7 @@
     "./round3Identity.test.ts",
     "./round3Safety.test.ts",
     "./round4Part2.test.ts",
-    "./round5Release.test.ts"
+    "./round5Release.test.ts",
+    "./round6Part3.test.ts"
   ]
 }

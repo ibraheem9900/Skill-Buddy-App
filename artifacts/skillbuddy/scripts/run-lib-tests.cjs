@@ -25,6 +25,7 @@ const TEST_FILES = [
   'round3Safety.test.js',
   'round4Part2.test.js',
   'round5Release.test.js',
+  'round6Part3.test.js',
   'bidsAdapter.test.js',  'apiUnits.test.js',
   'apiErrors.test.js',
   'dayApi.test.js',
