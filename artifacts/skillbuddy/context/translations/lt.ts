@@ -3134,6 +3134,86 @@ const lt = {
   earnings_tx_other: "Piniginės operacija",
   cancel_fee_none: "Atšaukimo mokesčio nėra",
   cancel_fee_none_sub: "Serverio apskaičiavimas rodo, kad už šį atšaukimą mokestis netaikomas.",
+
+// ── Part 3: sustabdymo ekranas ──────────────────────────────────────────
+  susp_reason_rating: 'Tavo žvaigždučių įvertinimas yra žemiau minimumo {min}.',
+  susp_reason_backend: 'SkillBuddy sustabdė šią piloto paskyrą.',
+  susp_rating_line: 'Dabartinis įvertinimas: {rating} · reikia: {min}',
+  susp_rating_unknown: 'Tavo įvertinimas šiuo metu neprieinamas.',
+  susp_blocked_title: 'Sustabdymo metu negali:',
+  susp_blocked_jobs: 'matyti galimų darbų',
+  susp_blocked_bids: 'teikti darbų pasiūlymų',
+  susp_recovery_placeholder: 'Vietaženklis, pakeisti patvirtintu tekstu: apeliacija ir tolesni žingsniai.',
+  susp_contact_support: 'Susisiekti su pagalba',
+  susp_logout: 'Atsijungti',
+  susp_until: 'Sustabdyta iki {date}',
+
+  // ── Part 3: bendros piniginės būsenos ───────────────────────────────────
+  p3_not_available: 'Dar neprieinama',
+  p3_no_records: 'Įrašų dar nėra',
+  p3_retry: 'Bandyti dar kartą',
+  p3_load_error: 'Nepavyko įkelti šio sąrašo.',
+  p3_total: 'Iš viso',
+  p3_this_week: 'Ši savaitė',
+  p3_job_ref: 'Darbas #{id}',
+
+  // ── Part 3: piloto piniginės skiltys ───────────────────────────────────
+  pwallet_overview: 'Apžvalga',
+  pwallet_credits: 'Kreditai',
+  pwallet_deductions: 'Atskaitymai',
+  pwallet_refunds: 'Grąžinimai',
+  pwallet_payouts: 'Išmokos',
+  pwallet_available: 'Prieinama',
+  pwallet_on_hold: 'Sulaikyta',
+  pwallet_recent: 'Naujausios operacijos',
+  pwallet_credits_title: 'Atšaukimo mokesčio kreditai',
+  pwallet_credits_note: 'Suma ateina iš backend; čia joks mokestis nėra numatomas.',
+  pwallet_deductions_title: 'Baudos atskaitymai',
+  pwallet_deductions_note: 'API dar neturi baudos operacijos tipo.',
+  pwallet_refunds_title: 'Grąžinimų įrašai',
+  pwallet_refunds_note: 'API dar neturi grąžinimo operacijos tipo.',
+  pwallet_payouts_title: 'Savaitinių išmokų istorija',
+  pwallet_payouts_note: 'Išmokos dar neprieinamos per API.',
+
+  // ── Part 3: uždarbio kortelės ──────────────────────────────────────────
+  earnings_pending: 'Laukiamas uždarbis',
+  earnings_pending_note: 'Pinigai, šiuo metu sulaikyti tavo piniginėje.',
+  earnings_pending_jobs_na: 'Darbai, kuriems jie priklauso, dar nesusieti su API.',
+  earnings_completed: 'Užbaigtos išmokos',
+  earnings_schedule: 'Savaitinis išmokų grafikas',
+  earnings_schedule_na: 'Išmokos dienos ir ribos API dar nenumato.',
+  earnings_lifetime: 'Iš viso',
+
+  // ── Part 3: kliento piniginė ───────────────────────────────────────────
+  cwallet_points: 'Taškų istorija',
+  cwallet_dues: 'Mokėtini mokėjimai',
+  cwallet_instalments: 'Dalys',
+  cwallet_refunds: 'Grąžinimai',
+  cwallet_earned: 'Uždirbta',
+  cwallet_redeemed: 'Panaudota',
+  cwallet_refunded: 'Grąžinta taškais',
+  cwallet_points_eur: '≈ {eur}',
+  cwallet_dues_na: 'Būsimi mokėjimai per darbus dar neprieinami per API.',
+  cwallet_dues_empty: 'Šiuo metu nieko mokėti nereikia.',
+  cwallet_instalments_na: 'Tavo darbams dar nėra dalių mokėjimo plano.',
+  cwallet_instalments_note: 'Sumos dalijamos centais; likutis lieka paskutinei daliai.',
+  cwallet_refunds_na: 'Taškais suteikti grąžinimai dar neprieinami per API.',
+
+  // ── Part 3: dalių grafikas ─────────────────────────────────────────────
+  inst_title: 'Mokėjimų grafikas',
+  inst_row: 'Dalis {n}',
+  inst_status_paid: 'Sumokėta',
+  inst_status_upcoming: 'Laukiama',
+  inst_status_overdue: 'Pradelsta',
+  inst_preview_note: 'Datos yra plano intervalo peržiūra; mokėjimą patvirtina backend.',
+
+  // ── Part 3: istorijos filtrai ──────────────────────────────────────────
+  hist_filter_successful: 'Sėkmingi',
+  hist_filter_all: 'Visi',
+  hist_filter_cancelled: 'Atšaukti',
+  hist_filter_expired: 'Pasibaigę',
+  hist_count_successful: '{n} sėkmingi darbai',
+  hist_expired_na: '„Pasibaigę“ dar nėra darbo statusas API.',
 };
 
 export default lt;

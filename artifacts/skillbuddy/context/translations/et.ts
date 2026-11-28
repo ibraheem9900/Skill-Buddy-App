@@ -3134,6 +3134,86 @@ const et = {
   earnings_tx_other: "Tehing",
   cancel_fee_none: "Tühistamistasu puudub",
   cancel_fee_none_sub: "Serveri hinnangu järgi selle tühistamise eest tasu ei võeta.",
+
+// ── Part 3: peatamise ekraan ─────────────────────────────────────────────
+  susp_reason_rating: 'Sinu tärnihinnang on alla miinimumi {min}.',
+  susp_reason_backend: 'SkillBuddy on selle piloodikonto peatandud.',
+  susp_rating_line: 'Praegune hinnang: {rating} · nõutav: {min}',
+  susp_rating_unknown: 'Sinu hinnang ei ole praegu saadaval.',
+  susp_blocked_title: 'Peatatud olekus ei saa sa:',
+  susp_blocked_jobs: 'näha saadaolevaid töid',
+  susp_blocked_bids: 'esitada töödele pakkumisi',
+  susp_recovery_placeholder: 'Kohatäide, asendada kinnitatud tekstiga: edasikaebus ja edasine protsess.',
+  susp_contact_support: 'Võta ühendust toega',
+  susp_logout: 'Logi välja',
+  susp_until: 'Peatatud kuni {date}',
+
+  // ── Part 3: ühised rahakoti olekud ──────────────────────────────────────
+  p3_not_available: 'Veel pole saadaval',
+  p3_no_records: 'Kirjeid veel pole',
+  p3_retry: 'Proovi uuesti',
+  p3_load_error: 'Seda nimekirja ei õnnestunud laadida.',
+  p3_total: 'Kokku',
+  p3_this_week: 'See nädal',
+  p3_job_ref: 'Töö #{id}',
+
+  // ── Part 3: piloodi rahakoti jaotised ───────────────────────────────────
+  pwallet_overview: 'Ülevaade',
+  pwallet_credits: 'Krediidid',
+  pwallet_deductions: 'Mahaarvamised',
+  pwallet_refunds: 'Tagastused',
+  pwallet_payouts: 'Väljamaksed',
+  pwallet_available: 'Saadaval',
+  pwallet_on_hold: 'Kinni peetud',
+  pwallet_recent: 'Viimased tehingud',
+  pwallet_credits_title: 'Tühistamistasu krediidid',
+  pwallet_credits_note: 'Summa tuleb backendist; siin ei eeldata ühtegi tasu.',
+  pwallet_deductions_title: 'Trahvi mahaarvamised',
+  pwallet_deductions_note: 'API-l puudub veel trahvi tehingutüüp.',
+  pwallet_refunds_title: 'Tagastuste nimekiri',
+  pwallet_refunds_note: 'API-l puudub veel tagastuse tehingutüüp.',
+  pwallet_payouts_title: 'Iganädalane väljamaksete ajalugu',
+  pwallet_payouts_note: 'Väljamaksed ei ole veel API kaudu saadaval.',
+
+  // ── Part 3: teenistuse kaardid ──────────────────────────────────────────
+  earnings_pending: 'Ootel teenistus',
+  earnings_pending_note: 'Raha, mis on praegu sinu rahakotis kinni.',
+  earnings_pending_jobs_na: 'Sellega seotud tööd ei ole API-ga veel seotud.',
+  earnings_completed: 'Lõpetatud väljamaksed',
+  earnings_schedule: 'Iganädalane väljamaksegraafik',
+  earnings_schedule_na: 'Väljamakse päeva ja lõikepäeva API veel ei anna.',
+  earnings_lifetime: 'Kokku',
+
+  // ── Part 3: kliendi rahakott ────────────────────────────────────────────
+  cwallet_points: 'Punktide ajalugu',
+  cwallet_dues: 'Tasumisele kuuluvad maksed',
+  cwallet_instalments: 'Osamaksed',
+  cwallet_refunds: 'Tagastused',
+  cwallet_earned: 'Teenitud',
+  cwallet_redeemed: 'Kasutatud',
+  cwallet_refunded: 'Punktidena tagastatud',
+  cwallet_points_eur: '≈ {eur}',
+  cwallet_dues_na: 'Tulevased maksed üle tööde ei ole veel API kaudu saadaval.',
+  cwallet_dues_empty: 'Praegu ei ole midagi tasuda.',
+  cwallet_instalments_na: 'Sinu tööde jaoks ei ole veel osamakseplaani.',
+  cwallet_instalments_note: 'Summad jagatakse sentides; ülejääk jääb viimasele osamaksele.',
+  cwallet_refunds_na: 'Punktidena antud tagastused ei ole veel API kaudu saadaval.',
+
+  // ── Part 3: osamaksegraafik ────────────────────────────────────────────
+  inst_title: 'Maksegraafik',
+  inst_row: 'Osamakse {n}',
+  inst_status_paid: 'Makstud',
+  inst_status_upcoming: 'Tulemas',
+  inst_status_overdue: 'Tähtaeg möödas',
+  inst_preview_note: 'Kuupäevad on plaani intervalli eelvaade; makse kinnitab backend.',
+
+  // ── Part 3: ajaloo filtrid ─────────────────────────────────────────────
+  hist_filter_successful: 'Edukad',
+  hist_filter_all: 'Kõik',
+  hist_filter_cancelled: 'Tühistatud',
+  hist_filter_expired: 'Aegunud',
+  hist_count_successful: '{n} edukat tööd',
+  hist_expired_na: '„Aegunud“ ei ole veel API töö staatus.',
 };
 
 export default et;

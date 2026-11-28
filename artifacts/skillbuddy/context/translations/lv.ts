@@ -3134,6 +3134,86 @@ const lv = {
   earnings_tx_other: "Maka darījums",
   cancel_fee_none: "Atcelšanas maksas nav",
   cancel_fee_none_sub: "Servera aprēķins rāda, ka par šo atcelšanu maksa nav jāmaksā.",
+
+// ── Part 3: apturēšanas ekrāns ──────────────────────────────────────────
+  susp_reason_rating: 'Tavs zvaigžņu vērtējums ir zem minimuma {min}.',
+  susp_reason_backend: 'SkillBuddy ir apturējis šo pilota kontu.',
+  susp_rating_line: 'Pašreizējais vērtējums: {rating} · nepieciešams: {min}',
+  susp_rating_unknown: 'Tavs vērtējums šobrīd nav pieejams.',
+  susp_blocked_title: 'Apturēšanas laikā tu nevari:',
+  susp_blocked_jobs: 'redzēt pieejamos darbus',
+  susp_blocked_bids: 'iesniegt piedāvājumus darbiem',
+  susp_recovery_placeholder: 'Vietturis, aizvietot ar apstiprinātu tekstu: apelācija un turpmākā gaita.',
+  susp_contact_support: 'Sazināties ar atbalstu',
+  susp_logout: 'Iziet',
+  susp_until: 'Apturēts līdz {date}',
+
+  // ── Part 3: kopīgie maka stāvokļi ───────────────────────────────────────
+  p3_not_available: 'Vēl nav pieejams',
+  p3_no_records: 'Vēl nav ierakstu',
+  p3_retry: 'Mēģināt vēlreiz',
+  p3_load_error: 'Šo sarakstu neizdevās ielādēt.',
+  p3_total: 'Kopā',
+  p3_this_week: 'Šī nedēļa',
+  p3_job_ref: 'Darbs #{id}',
+
+  // ── Part 3: pilota maka sadaļas ────────────────────────────────────────
+  pwallet_overview: 'Pārskats',
+  pwallet_credits: 'Kredīti',
+  pwallet_deductions: 'Atskaitījumi',
+  pwallet_refunds: 'Atmaksas',
+  pwallet_payouts: 'Izmaksas',
+  pwallet_available: 'Pieejams',
+  pwallet_on_hold: 'Aizturēts',
+  pwallet_recent: 'Jaunākie darījumi',
+  pwallet_credits_title: 'Atcelšanas maksas kredīti',
+  pwallet_credits_note: 'Summa nāk no backend; šeit nekāda maksa netiek pieņemta.',
+  pwallet_deductions_title: 'Soda atskaitījumi',
+  pwallet_deductions_note: 'API vēl nav soda darījuma tipa.',
+  pwallet_refunds_title: 'Atmaksu ieraksti',
+  pwallet_refunds_note: 'API vēl nav atmaksas darījuma tipa.',
+  pwallet_payouts_title: 'Iknedēļas izmaksu vēsture',
+  pwallet_payouts_note: 'Izmaksas vēl nav pieejamas caur API.',
+
+  // ── Part 3: ienākumu kartītes ──────────────────────────────────────────
+  earnings_pending: 'Gaidošie ienākumi',
+  earnings_pending_note: 'Nauda, kas šobrīd tiek aizturēta tavā makā.',
+  earnings_pending_jobs_na: 'Darbi, uz kuriem tā attiecas, API vēl nav piesaistīti.',
+  earnings_completed: 'Pabeigtas izmaksas',
+  earnings_schedule: 'Iknedēļas izmaksu grafiks',
+  earnings_schedule_na: 'Izmaksas dienu un nogriešanas laiku API vēl nesniedz.',
+  earnings_lifetime: 'Kopā',
+
+  // ── Part 3: klienta maks ──────────────────────────────────────────────
+  cwallet_points: 'Punktu vēsture',
+  cwallet_dues: 'Maksājumi, kas jāveic',
+  cwallet_instalments: 'Daļas',
+  cwallet_refunds: 'Atmaksas',
+  cwallet_earned: 'Nopelnīti',
+  cwallet_redeemed: 'Izmantoti',
+  cwallet_refunded: 'Atmaksāti punktos',
+  cwallet_points_eur: '≈ {eur}',
+  cwallet_dues_na: 'Turpmākie maksājumi pāri darbiem vēl nav pieejami caur API.',
+  cwallet_dues_empty: 'Šobrīd nekas nav jāmaksā.',
+  cwallet_instalments_na: 'Taviem darbiem vēl nav daļu maksājuma plāna.',
+  cwallet_instalments_note: 'Summas sadala centos; atlikums paliek pēdējā daļā.',
+  cwallet_refunds_na: 'Punktos piešķirtās atmaksas vēl nav pieejamas caur API.',
+
+  // ── Part 3: daļu grafiks ──────────────────────────────────────────────
+  inst_title: 'Maksājumu grafiks',
+  inst_row: 'Daļa {n}',
+  inst_status_paid: 'Samaksāts',
+  inst_status_upcoming: 'Gaida',
+  inst_status_overdue: 'Nokavēts',
+  inst_preview_note: 'Datumi ir plāna intervāla priekšskatījums; maksājumu apstiprina backend.',
+
+  // ── Part 3: vēstures filtri ────────────────────────────────────────────
+  hist_filter_successful: 'Veiksmīgi',
+  hist_filter_all: 'Visi',
+  hist_filter_cancelled: 'Atcelti',
+  hist_filter_expired: 'Beigušies',
+  hist_count_successful: '{n} veiksmīgi darbi',
+  hist_expired_na: '„Beigušies“ vēl nav darba statuss API.',
 };
 
 export default lv;

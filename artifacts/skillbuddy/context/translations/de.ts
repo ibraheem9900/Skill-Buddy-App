@@ -3137,5 +3137,86 @@ const de = {
   earnings_tx_other: "Kontobewegung",
   cancel_fee_none: "Keine Stornogebühr",
   cancel_fee_none_sub: "Laut Backend-Quote fällt für diese Stornierung keine Gebühr an.",
+
+// ── Part 3: Sprerbildschirm ────────────────────────────────────────────────
+  susp_reason_rating: 'Deine Sternebewertung liegt unter dem Minimum von {min}.',
+  susp_reason_backend: 'SkillBuddy hat dieses Pilot-Konto gesperrt.',
+  susp_rating_line: 'Aktuelle Bewertung: {rating} · erforderlich: {min}',
+  susp_rating_unknown: 'Deine Bewertung ist derzeit nicht verfügbar.',
+  susp_blocked_title: 'Während der Sperre kannst du nicht:',
+  susp_blocked_jobs: 'verfügbare Aufträge sehen',
+  susp_blocked_bids: 'Gebote auf Aufträge abgeben',
+  susp_recovery_placeholder: 'Platzhalter, durch freigegebenen Text ersetzen: Einspruch und weiteres Vorgehen.',
+  susp_contact_support: 'Support kontaktieren',
+  susp_logout: 'Abmelden',
+  susp_until: 'Gesperrt bis {date}',
+
+  // ── Part 3: gemeinsame Wallet-Zustände ─────────────────────────────────────
+  p3_not_available: 'Noch nicht verfügbar',
+  p3_no_records: 'Noch keine Einträge',
+  p3_retry: 'Erneut versuchen',
+  p3_load_error: 'Diese Liste konnte nicht geladen werden.',
+  p3_total: 'Gesamt',
+  p3_this_week: 'Diese Woche',
+  p3_job_ref: 'Auftrag #{id}',
+
+  // ── Part 3: Pilot-Wallet-Bereiche ──────────────────────────────────────────
+  pwallet_overview: 'Übersicht',
+  pwallet_credits: 'Gutschriften',
+  pwallet_deductions: 'Abzüge',
+  pwallet_refunds: 'Rückerstattungen',
+  pwallet_payouts: 'Auszahlungen',
+  pwallet_available: 'Verfügbar',
+  pwallet_on_hold: 'Zurückgehalten',
+  pwallet_recent: 'Letzte Transaktionen',
+  pwallet_credits_title: 'Gutschriften aus Stornogebühren',
+  pwallet_credits_note: 'Der Betrag kommt vom Backend; hier wird keine Gebühr angenommen.',
+  pwallet_deductions_title: 'Strafabzüge',
+  pwallet_deductions_note: 'Die API hat noch keinen Transaktionstyp für Strafen.',
+  pwallet_refunds_title: 'Rückerstattungen',
+  pwallet_refunds_note: 'Die API hat noch keinen Transaktionstyp für Rückerstattungen.',
+  pwallet_payouts_title: 'Wöchentliche Auszahlungshistorie',
+  pwallet_payouts_note: 'Auszahlungen sind noch nicht über die API verfügbar.',
+
+  // ── Part 3: Verdienstkarten ────────────────────────────────────────────────
+  earnings_pending: 'Ausstehende Einnahmen',
+  earnings_pending_note: 'Geld, das derzeit in deiner Wallet zurückgehalten wird.',
+  earnings_pending_jobs_na: 'Die zugehörigen Aufträge sind noch nicht mit der API verknüpft.',
+  earnings_completed: 'Abgeschlossene Auszahlungen',
+  earnings_schedule: 'Wöchentlicher Auszahlungsplan',
+  earnings_schedule_na: 'Auszahlungstag und Stichtag liefert die API noch nicht.',
+  earnings_lifetime: 'Insgesamt',
+
+  // ── Part 3: Kunden-Wallet ──────────────────────────────────────────────────
+  cwallet_points: 'Punkteverlauf',
+  cwallet_dues: 'Fällige Zahlungen',
+  cwallet_instalments: 'Raten',
+  cwallet_refunds: 'Rückerstattungen',
+  cwallet_earned: 'Gesammelt',
+  cwallet_redeemed: 'Eingelöst',
+  cwallet_refunded: 'Als Punkte erstattet',
+  cwallet_points_eur: '≈ {eur}',
+  cwallet_dues_na: 'Künftige Zahlungen über mehrere Aufträge sind noch nicht über die API verfügbar.',
+  cwallet_dues_empty: 'Derzeit ist nichts fällig.',
+  cwallet_instalments_na: 'Für deine Aufträge gibt es noch keinen Ratenplan.',
+  cwallet_instalments_note: 'Beträge werden in Cent geteilt; die letzte Rate trägt den Rest.',
+  cwallet_refunds_na: 'Als Punkte gewährte Rückerstattungen sind noch nicht über die API verfügbar.',
+
+  // ── Part 3: Ratenplan ─────────────────────────────────────────────────────
+  inst_title: 'Zahlungsplan',
+  inst_row: 'Rate {n}',
+  inst_status_paid: 'Bezahlt',
+  inst_status_upcoming: 'Ausstehend',
+  inst_status_overdue: 'Überfällig',
+  inst_preview_note: 'Die Daten sind eine Vorschau aus dem Planintervall; die Zahlung bestätigt das Backend.',
+
+  // ── Part 3: Verlaufsfilter ────────────────────────────────────────────────
+  hist_filter_successful: 'Erfolgreich',
+  hist_filter_all: 'Alle',
+  hist_filter_cancelled: 'Storniert',
+  hist_filter_expired: 'Abgelaufen',
+  hist_count_successful: '{n} erfolgreiche Aufträge',
+  hist_expired_na: '„Abgelaufen“ ist noch kein Auftragsstatus in der API.',
 };
+
 export default de;

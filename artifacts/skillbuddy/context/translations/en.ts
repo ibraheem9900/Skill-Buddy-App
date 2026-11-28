@@ -3185,5 +3185,85 @@ const en = {
   earnings_tx_other: "Wallet transaction",
   cancel_fee_none: "No cancellation fee",
   cancel_fee_none_sub: "The backend quote says no fee applies to this cancellation.",
+  // ── Part 3: suspension screen ─────────────────────────────────────────────
+  susp_reason_rating: 'Your star rating is below the {min} minimum.',
+  susp_reason_backend: 'SkillBuddy has suspended this pilot account.',
+  susp_rating_line: 'Current rating: {rating} · required: {min}',
+  susp_rating_unknown: 'Your rating is not available right now.',
+  susp_blocked_title: 'While suspended you cannot:',
+  susp_blocked_jobs: 'see available jobs',
+  susp_blocked_bids: 'place bids on jobs',
+  susp_recovery_placeholder: 'Placeholder, replace with approved text: how to appeal and what happens next.',
+  susp_contact_support: 'Contact support',
+  susp_logout: 'Log out',
+  susp_until: 'Suspended until {date}',
+
+  // ── Part 3: shared wallet states ──────────────────────────────────────────
+  p3_not_available: 'Not available yet',
+  p3_no_records: 'No records yet',
+  p3_retry: 'Try again',
+  p3_load_error: 'Could not load this list.',
+  p3_total: 'Total',
+  p3_this_week: 'This week',
+  p3_job_ref: 'Job #{id}',
+
+  // ── Part 3: pilot wallet segments ─────────────────────────────────────────
+  pwallet_overview: 'Overview',
+  pwallet_credits: 'Credits',
+  pwallet_deductions: 'Deductions',
+  pwallet_refunds: 'Refunds',
+  pwallet_payouts: 'Payouts',
+  pwallet_available: 'Available',
+  pwallet_on_hold: 'On hold',
+  pwallet_recent: 'Recent transactions',
+  pwallet_credits_title: 'Cancellation fee credits',
+  pwallet_credits_note: 'The amount comes from the backend; no fee is assumed here.',
+  pwallet_deductions_title: 'Penalty deductions',
+  pwallet_deductions_note: 'The API has no penalty transaction type yet.',
+  pwallet_refunds_title: 'Refund records',
+  pwallet_refunds_note: 'The API has no refund transaction type yet.',
+  pwallet_payouts_title: 'Weekly payout history',
+  pwallet_payouts_note: 'Payouts are not exposed by the API yet.',
+
+  // ── Part 3: earnings cards ────────────────────────────────────────────────
+  earnings_pending: 'Pending earnings',
+  earnings_pending_note: 'Money currently on hold in your wallet.',
+  earnings_pending_jobs_na: 'The jobs behind it are not linked by the API yet.',
+  earnings_completed: 'Completed payouts',
+  earnings_schedule: 'Weekly payout schedule',
+  earnings_schedule_na: 'The payout day and cutoff are not provided by the API yet.',
+  earnings_lifetime: 'Lifetime',
+
+  // ── Part 3: client wallet ─────────────────────────────────────────────────
+  cwallet_points: 'Points history',
+  cwallet_dues: 'Due payments',
+  cwallet_instalments: 'Instalments',
+  cwallet_refunds: 'Refunds',
+  cwallet_earned: 'Earned',
+  cwallet_redeemed: 'Redeemed',
+  cwallet_refunded: 'Refunded as points',
+  cwallet_points_eur: '≈ {eur}',
+  cwallet_dues_na: 'Upcoming payments across jobs are not available from the API yet.',
+  cwallet_dues_empty: 'Nothing is due right now.',
+  cwallet_instalments_na: 'No instalment plan is available for your jobs yet.',
+  cwallet_instalments_note: 'Amounts are split in cents; the last instalment carries the remainder.',
+  cwallet_refunds_na: 'Refunds granted as points are not exposed by the API yet.',
+
+  // ── Part 3: instalment schedule ───────────────────────────────────────────
+  inst_title: 'Payment schedule',
+  inst_row: 'Instalment {n}',
+  inst_status_paid: 'Paid',
+  inst_status_upcoming: 'Upcoming',
+  inst_status_overdue: 'Overdue',
+  inst_preview_note: 'Dates are a preview from the plan interval; the backend confirms each payment.',
+
+  // ── Part 3: history filters ───────────────────────────────────────────────
+  hist_filter_successful: 'Successful',
+  hist_filter_all: 'All',
+  hist_filter_cancelled: 'Cancelled',
+  hist_filter_expired: 'Expired',
+  hist_count_successful: '{n} successful tasks',
+  hist_expired_na: 'Expired is not a job status in the API yet.',
 };
+
 export default en;
