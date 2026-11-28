@@ -27,8 +27,8 @@ no backend code, nothing pushed or built.
 | `tsc -p tsconfig.json --noEmit` | **PASS**, exit 0 |
 | `node scripts/run-lib-tests.cjs` | **PASS** — all **91** test files; new `round6Part3` **125/125** assertions |
 | Translation parity | **PASS** — `translations` 2831 checks, locale sizes identical `en=de=et=lv=lt=3091` |
-| Android bundle (`expo export --platform android`) | see §4 (run after this file was written) |
-| `expo-doctor` | not re-run this round; the four known findings (app.config heuristic, duplicate `react` from the pnpm root, its own crash in the vector-icons check, 12 SDK-57 patch mismatches) are unchanged and pre-existing — no new dependency was added |
+| Android bundle (`expo export --platform android`) | **PASS**, exit 0 — Metro bundled the whole app, one Hermes bundle (8.5 MB), `Exported: dist` |
+| `expo-doctor` | **16/21**, 5 failed — all pre-existing and none caused by this round: the app.json/app.config heuristic (false positive), duplicate `react` from the pnpm workspace root, two checks that CRASH inside doctor itself (native support packages, vector-icons), and the 12 SDK-57 patch mismatches. No dependency was added in Part 3. |
 | Lint | **not run**: the repo has no ESLint config or dependency; adding one is out of scope |
 
 ## 3. What is NOT verified
