@@ -37,13 +37,22 @@ import {
   getBookingProvider,
   getBookingKey,
 } from '@/lib/bookingFields';
-import ServerServiceRow from '@/components/ServerServiceRow';
+import HomeScreenLayout from '@/components/HomeScreenLayout';
+import HomeOfferCard from '@/components/HomeOfferCard';
 import ServerCategoryTile from '@/components/ServerCategoryTile';
 import HomeBanners from '@/components/HomeBanners';
+import HomeWelcomeBanner from '@/components/HomeWelcomeBanner';
+import JoinPilotCard from '@/components/JoinPilotCard';
+import useProviderProfile from '@/hooks/useProviderProfile';
+import useKycStatus from '@/hooks/useKycStatus';
+import useWelcomeSeen from '@/hooks/useWelcomeSeen';
+import { missingRequiredDocuments } from '@/lib/requiredDocuments';
+import { shouldShowJoinPilot } from '@/lib/joinPilot';
 import SpecialOffers from '@/components/SpecialOffers';
 import useServices from '@/hooks/useServices';
 import useCategories from '@/hooks/useCategories';
 import useSelectedLocation from '@/hooks/useSelectedLocation';
+import useNearbyJobs from '@/hooks/useNearbyJobs';
 import LogoImage from '@/components/LogoImage';
 import SkeletonCard from '@/components/SkeletonCard';
 import UpdateBanner from '@/components/UpdateBanner';
@@ -54,6 +63,10 @@ import { loadHomeContent, type HomeContent } from '@/lib/homeContent';
 import { formatCompactPoints } from '@/lib/carousel';
 import { recentBookings } from '@/lib/recentBookings';
 import { htmlToFlowText } from '@/lib/htmlText';
+import { formatServiceHourlyPrice } from '@/lib/servicePrice';
+import { resolveServiceImage } from '@/lib/serviceImage';
+import { offersConfigFor } from '@/lib/homeLayout';
+import { useServiceGroupCover } from '@/hooks/useServiceMediaGroups';
 
 // No notifications backend exists yet (the API exposes no /notifications
 // endpoint), so the header bell never shows an unread badge — the previous
@@ -77,9 +90,30 @@ function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { theme, colors: c } = useTheme();
-  const { t } = useLanguage();
+  const { t, tCat } = useLanguage();
   const { user } = useAuth();
   const { activeRole } = useRole();
+
+  // Items 1/7/8 — welcome banner, join-pilot visibility and document state.
+  const welcome = useWelcomeSeen((user as any)?.id ?? null, !!user);
+  const providerProfile = useProviderProfile();
+  const kyc = useKycStatus(activeRole, !!user);
+  React.useEffect(() => {
+    if (user) void providerProfile.load();
+  }, [user, providerProfile.load]);
+  const showJoinPilot = !!user && activeRole === 'CLIENT' && shouldShowJoinPilot({
+    activeRole,
+    providerProfileStatus: providerProfile.status,
+    hasProviderProfile: !!providerProfile.profile,
+  });
+  const missingDocs = missingRequiredDocuments(kyc.documents);
+
+  // ONE structure for both roles: only the OFFERS slot switches (boss item 2).
+  const isProvider = activeRole === 'PROVIDER';
+  const offers = offersConfigFor(isProvider ? 'PROVIDER' : 'CLIENT');
+  // The pilot's offers come from the real provider job feed. The hook is always
+  // mounted (rules of hooks) but performs no request for a client session.
+  const nearby = useNearbyJobs({ enabled: isProvider });
 
   // The location the user picked on /location (real geo APIs). Falls back to
   // the "Enter Your Location" prompt when nothing is selected yet — the old
@@ -213,6 +247,7 @@ function HomeScreen() {
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     const tasks: Promise<unknown>[] = [refreshCategories(), refreshServices()];
+    if (isProvider) tasks.push(nearby.refresh());
     if (dashLoaded.current) {
       // CLIENT-only endpoints are only refreshed for a client session.
       tasks.push(clientDash.refresh());
@@ -221,111 +256,51 @@ function HomeScreen() {
     }
     void Promise.all(tasks).finally(() => setRefreshing(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshCategories, refreshServices, creditWallet.refresh, clientDash.refresh, clientBookings.refresh]);
+  }, [refreshCategories, refreshServices, creditWallet.refresh, clientDash.refresh, clientBookings.refresh, isProvider, nearby.refresh]);
 
   const TAB_H = Platform.OS === 'web' ? 84 : 60;
 
   return (
-    <View style={[styles.root, { backgroundColor: c.background }]}>
-      {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <View style={[styles.header, { backgroundColor: c.headerBg, paddingTop: insets.top + 10 }]}>
-        {/* Dark theme: subtle green radial glow at the very top, fading to
-            the near-black header — mirrors the web app's hero. Light theme
-            keeps the plain approved green header. */}
-        {isDark && (
-          <View style={styles.headerGlow} pointerEvents="none">
-            <LinearGradient
-              colors={['rgba(77,191,173,0.22)', 'rgba(77,191,173,0.07)', 'transparent']}
-              style={StyleSheet.absoluteFill}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-            />
-            <View
-              style={[
-                styles.headerGlowOrb,
-                theme === 'dark'
-                  ? null
-                  : { backgroundColor: 'rgba(43, 121, 92, 0.12)' },
-              ]}
-            />
-          </View>
-        )}
-        {/* Logo + notification row — small brand mark (height 30 → ~72px wide).
-            Loaders use their own sizes (BrandedLoader 46-48, InlineLoader 18),
-            kept separate from this static header mark. */}
-        <View style={styles.logoRow}>
-          <LogoImage variant="white" height={30} />
-          <View style={styles.headerActions}>
-            {/* Earned credit points, compact, left of the bell. It is the same
-                GET /api/v1/wallet/credits balance the old card showed; it is
-                hidden while loading and tappable only because the points
-                screen already exists (/profile/credit-points). */}
-            {user && activeRole === 'CLIENT' && pointsPillLabel ? (
-              <TouchableOpacity
-                style={styles.pointsPill}
-                onPress={() => router.push('/profile/credit-points' as any)}
-                accessibilityRole="button"
-                accessibilityLabel={`${t('home_credit_points')}: ${pointsPillLabel}`}
-              >
-                <MaterialCommunityIcons name="star" size={12} color="#FFB800" />
-                <Text style={styles.pointsPillText} numberOfLines={1}>{pointsPillLabel}</Text>
-              </TouchableOpacity>
-            ) : null}
-            <TouchableOpacity
-              style={[styles.notifBtn, { borderColor: 'rgba(255,255,255,0.3)' }]}
-              onPress={() => router.push('/notifications')}
-            >
-              <Feather name="bell" size={18} color="#FFF" />
-              {UNREAD_COUNT > 0 && (
-                <View style={[styles.notifBadge, { borderColor: c.headerBg }]}>
-                  <Text style={styles.notifBadgeText}>
-                    {UNREAD_COUNT > 9 ? '9+' : String(UNREAD_COUNT)}
-                  </Text>
-                </View>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Location row */}
-        <View style={styles.locationRow}>
-          <MaterialIcons name="location-on" size={15} color="#FFB800" />
-          <TouchableOpacity style={styles.locationBtn} onPress={() => router.push('/location')}>
-            <Text style={styles.locationText} numberOfLines={1}>{locationLabel}</Text>
-            <Feather name="chevron-down" size={13} color="#FFF" />
+    <HomeScreenLayout
+      locationLabel={locationLabel}
+      onPressLocation={() => router.push('/location')}
+      onPressSearch={() => router.push((isProvider ? '/(tabs)/jobs' : '/search') as any)}
+      onPressFilter={() => router.push((isProvider ? '/(tabs)/jobs' : '/filter') as any)}
+      onPressBell={() => router.push('/notifications')}
+      unreadCount={UNREAD_COUNT}
+      pointsPill={
+        user && !isProvider && pointsPillLabel ? (
+          <TouchableOpacity
+            style={styles.pointsPill}
+            onPress={() => router.push('/profile/credit-points' as any)}
+            accessibilityRole="button"
+            accessibilityLabel={`${t('home_credit_points')}: ${pointsPillLabel}`}
+          >
+            <MaterialCommunityIcons name="star" size={12} color="#FFB800" />
+            <Text style={styles.pointsPillText} numberOfLines={1}>{pointsPillLabel}</Text>
           </TouchableOpacity>
-        </View>
-
-        {/* Search */}
-        <Pressable style={styles.searchWrap} onPress={() => router.push('/search')}>
-          <View style={styles.searchBar}>
-            <Feather name="search" size={15} color="#9E9E9E" />
-            <Text style={styles.searchPlaceholder}>{t('search_placeholder')}</Text>
-          </View>
-          <TouchableOpacity style={styles.filterBtn} onPress={() => router.push('/filter')}>
-            <Feather name="sliders" size={15} color={c.primary} />
-          </TouchableOpacity>
-        </Pressable>
-      </View>
-
-      {/* ── Scroll ─────────────────────────────────────────────────────────── */}
-      <ScrollView
-        style={styles.scroll}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: insets.bottom + TAB_H + 20 }}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={c.primary}
-            colors={[c.primary]}
-          />
-        }
-      >
+        ) : null
+      }
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+    >
         {/* "Update available" banner — compares the installed APK's stamped
             build with the latest GitHub release; hidden while up to date or
             after the user dismisses that release. Android release builds only. */}
         <UpdateBanner />
+
+        {/* Item 1 — Welcome, once per user. Documents outrank it (priority
+            queue), so it waits until the required documents are submitted. */}
+        {user && welcome.visible && missingDocs.length === 0 ? (
+          <HomeWelcomeBanner
+            firstName={user?.first_name ?? ''}
+            role={isProvider ? 'PROVIDER' : 'CLIENT'}
+            onDismiss={() => void welcome.dismiss()}
+            onAction={() =>
+              router.push((isProvider ? '/(tabs)/jobs' : '/job/post') as any)
+            }
+          />
+        ) : null}
 
         {/* Pending reviews (both roles): ONE compact, dismissible card — never
             a modal, and hidden at 0 / while loading / when the call fails. */}
@@ -334,7 +309,7 @@ function HomeScreen() {
         {/* Section heading — no "Welcome back, Name" greeting, per request */}
         <Animated.View entering={FadeInDown.delay(20).duration(380)} style={[styles.section, { paddingHorizontal: 16 }]}>
           <Text style={[styles.welcomeText, { color: c.text }]}>
-            {t('home_heading')}
+            {isProvider ? t('home_pilot_heading') : t('home_heading')}
           </Text>
         </Animated.View>
 
@@ -556,21 +531,77 @@ function HomeScreen() {
                 </Text>
               )
             }
-            renderItem={({ item }) => <ServerCategoryTile category={item} />}
+            renderItem={({ item }) => (
+              <ServerCategoryTile
+                category={item}
+                onPress={isProvider ? () => router.push('/(tabs)/jobs' as any) : undefined}
+              />
+            )}
           />
         </Animated.View>
 
-        {/* Personalized / Popular Services */}
+        {/* THE OFFERS SLOT — the only section that differs by role. Its cards,
+            spacing, typography and corner radii are the same component
+            (HomeOfferCard); only the data and the copy change. */}
         <Animated.View entering={FadeInDown.delay(120).duration(380)} style={styles.section}>
+          {/* Item 7 — only for a client with NO pilot profile at all. */}
+          {showJoinPilot ? (
+            <JoinPilotCard onPress={() => router.push('/profile/create-provider' as any)} />
+          ) : null}
           <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: c.text }]}>
-              {t('home_popular_services')}
-            </Text>
-            <TouchableOpacity onPress={() => router.push('/search')}>
+            <Text style={[styles.sectionTitle, { color: c.text }]}>{t(offers.titleKey as any)}</Text>
+            <TouchableOpacity onPress={() => router.push(offers.seeAllHref as any)}>
               <Text style={[styles.seeAll, { color: c.primary }]}>{t('see_all')}</Text>
             </TouchableOpacity>
           </View>
-          {servicesLoading ? (
+
+          {isProvider ? (
+            nearby.status === 'loading' && nearby.jobs.length === 0 ? (
+              <View style={{ paddingHorizontal: 16 }}>
+                {[0, 1, 2].map((i) => (
+                  <View key={i} style={[styles.offerSkeleton, { backgroundColor: c.card, borderColor: c.border }]} />
+                ))}
+              </View>
+            ) : nearby.jobs.length === 0 ? (
+              <View style={[styles.offerEmpty, { backgroundColor: c.card, borderColor: c.border }]}>
+                <MaterialCommunityIcons name="briefcase-outline" size={24} color={c.mutedForeground} />
+                <Text style={[styles.offerEmptyTitle, { color: c.text }]}>{t(offers.emptyTitleKey as any)}</Text>
+                <Text style={[styles.offerEmptySub, { color: c.mutedForeground }]}>{t(offers.emptySubKey as any)}</Text>
+                <TouchableOpacity onPress={() => router.push(offers.seeAllHref as any)}>
+                  <Text style={[styles.offerEmptyAction, { color: c.primary }]}>{t('see_all')}</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={{ paddingHorizontal: 16 }}>
+                {nearby.jobs.slice(0, 4).map((job) => {
+                  const category = (apiCategories ?? []).find((cat) => cat.id === job.category_id);
+                  const categoryLabel = category
+                    ? tCat(String(category.id)) || category.name
+                    : null;
+                  const deadline = job.bidding_ends_at ? new Date(job.bidding_ends_at) : null;
+                  const deadlineLabel =
+                    deadline && !Number.isNaN(deadline.getTime())
+                      ? deadline.toLocaleDateString()
+                      : null;
+                  return (
+                    <HomeOfferCard
+                      key={job.job_id}
+                      title={job.title}
+                      badge={categoryLabel}
+                      description={job.address_text ?? null}
+                      price={job.final_price ? `€${job.final_price}` : null}
+                      meta={[
+                        deadlineLabel ? t('home_jobs_bids_close', { date: deadlineLabel }) : null,
+                        Number.isFinite(job.distance_km) ? t('home_jobs_distance', { n: job.distance_km.toFixed(1) }) : null,
+                      ].filter(Boolean).join(' · ')}
+                      fallbackIcon="briefcase"
+                      onPress={() => router.push(`/job/${job.job_id}` as any)}
+                    />
+                  );
+                })}
+              </View>
+            )
+          ) : servicesLoading ? (
             <FlatList
               data={[1, 2, 3]}
               horizontal
@@ -599,11 +630,11 @@ function HomeScreen() {
                   </TouchableOpacity>
                 ) : (
                   <Text style={{ color: c.mutedForeground, fontFamily: 'Manrope_400Regular', fontSize: 13, paddingHorizontal: 4 }}>
-                    {t('services_empty_title')}
+                    {t(offers.emptyTitleKey as any)}
                   </Text>
                 )
               }
-              renderItem={({ item }) => <ServerServiceRow service={item} />}
+              renderItem={({ item }) => <ServiceOfferRow service={item} />}
             />
           )}
         </Animated.View>
@@ -671,8 +702,7 @@ function HomeScreen() {
             </TouchableOpacity>
           </View>
         </Animated.View>
-      </ScrollView>
-    </View>
+    </HomeScreenLayout>
   );
 }
 
@@ -850,6 +880,13 @@ const styles = StyleSheet.create({
   catalogErrorText: { flexShrink: 1, fontFamily: 'Manrope_400Regular', fontSize: 12 },
   catalogErrorRetry: { fontFamily: 'Manrope_600SemiBold', fontSize: 12 },
 
+  // ── Offers slot (both roles) ──────────────────────────────────────────────
+  offerSkeleton: { height: 109, borderRadius: 16, borderWidth: 1, marginBottom: 12 },
+  offerEmpty: { marginHorizontal: 16, borderWidth: 1, borderRadius: 16, padding: 20, alignItems: 'center', gap: 6 },
+  offerEmptyTitle: { fontFamily: 'Manrope_600SemiBold', fontSize: 14, textAlign: 'center' },
+  offerEmptySub: { fontFamily: 'Manrope_400Regular', fontSize: 12, textAlign: 'center', lineHeight: 17 },
+  offerEmptyAction: { fontFamily: 'Manrope_600SemiBold', fontSize: 13, marginTop: 4 },
+
   // ── Specialty cards ───────────────────────────────────────────────────────
   specialtyCard: {
     width: 150,
@@ -893,5 +930,27 @@ const styles = StyleSheet.create({
   },
   inviteBtnText: { fontFamily: 'Manrope_600SemiBold', fontSize: 13, color: '#FFF' },
 });
+
+/** A real server service rendered in the shared offer card. */
+function ServiceOfferRow({ service }: { service: any }) {
+  const router = useRouter();
+  const { t, tCat } = useLanguage();
+  const categoryId = service?.category_id;
+  const categoryLabel =
+    typeof categoryId === 'number'
+      ? tCat(String(categoryId)) || service?.category_name
+      : service?.category_name ?? null;
+  const workCover = useServiceGroupCover(service.id);
+  return (
+    <HomeOfferCard
+      title={service.title}
+      badge={categoryLabel}
+      description={htmlToFlowText(service.description)}
+      price={formatServiceHourlyPrice(service, t('price_from_prefix'))}
+      imageUri={resolveServiceImage(service) ?? workCover}
+      onPress={() => router.push(`/service/${service.id}` as any)}
+    />
+  );
+}
 
 export default withTabPagerPage(HomeScreen, 0);

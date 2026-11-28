@@ -35,17 +35,18 @@ import {
   bidDraftEtaMinutes,
   bidDraftFromBid,
   bidFieldError,
-  bidNextStepKey,
   bidRejectionReason,
   bidStatusLabelKey,
   bidStatusStamp,
   bidSubmitFailureMessage,
   bidUpdateFailureMessage,
+  bidWithdrawFailureKey,
   buildBidUpdateRequest,
   withBidMilestones,
   canApplyBidAdjust,
   canEditBid,
   canProviderSubmitBid,
+  canWithdrawBid,
   formatAdjustChipLabel,
   formatBidPrice,
   hasBidDraftChanged,
@@ -73,8 +74,13 @@ import {
   stripProposedTimeLine,
   type ProposedArrival,
 } from '@/lib/bidTimes';
+import { bidOutcomeKey, canPlaceNewBid, newBidBlockKey } from '@/lib/bossFeedback';
 import type { BidResponse } from '@/types';
 import useNearbyJobGone from '@/hooks/useNearbyJobGone';
+import useKycStatus from '@/hooks/useKycStatus';
+import DocumentsGateBanner from '@/components/DocumentsGateBanner';
+import ClientProfileCard from '@/components/ClientProfileCard';
+import { documentsGate } from '@/lib/requiredDocuments';
 import { markNearbyJobGone } from '@/lib/nearbyAvailability';
 
 /**
@@ -174,6 +180,8 @@ export default function PlaceBidScreen() {
   const [editPriceError, setEditPriceError] = useState<string | null>(null);
   const [editMessageError, setEditMessageError] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
+  /** The inline line under the card after a refused withdrawal. */
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
 
   const {
     lookup: myBid,
@@ -183,6 +191,8 @@ export default function PlaceBidScreen() {
     clearChangedStatus,
     savingEdit,
     saveEdit: saveEditBid,
+    withdrawingBid,
+    withdrawBid: withdrawMyBid,
     refresh: refreshMyBid,
     reload: reloadMyBid,
     adopt: adoptCreatedBid,
@@ -195,6 +205,20 @@ export default function PlaceBidScreen() {
 
   const [price, setPrice] = useState('');
   const [message, setMessage] = useState('');
+  /**
+   * P1-C — "Place a new bid" after the client REJECTED or the pilot WITHDREW the
+   * last one while the window is still open. The flag only decides which body
+   * renders; the gate itself is lib/bossFeedback.canPlaceNewBid.
+   */
+  const [placeNew, setPlaceNew] = useState(false);
+  // A successful create is adopted by useMyBid as the new PENDING bid — the form
+  // closes and the "Your bid" card shows it, with edit/withdraw offered again.
+  useEffect(() => {
+    if (!placeNew) return;
+    if (myBid && myBid.state === 'exists' && myBid.bid.status === 'PENDING') {
+      setPlaceNew(false);
+    }
+  }, [placeNew, myBid]);
   const [priceError, setPriceError] = useState<string | null>(null);
   const [messageError, setMessageError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -269,6 +293,15 @@ export default function PlaceBidScreen() {
    * disabled rather than unmounted, so anything already typed stays on screen.
    */
   const nearbyGone = useNearbyJobGone(numericId);
+
+  /**
+   * Item 8 — documents reminder before placing a bid. Real source only: the
+   * banner is hidden while GET /users/verification-status is absent, and
+   * BLOCK_ACTIONS_WITHOUT_DOCS stays false so bidding is never a dead end.
+   */
+  const kyc = useKycStatus('PROVIDER', true);
+  const docsGateState = documentsGate(kyc.documents);
+  const showDocsBanner = kyc.fromServer && docsGateState.gate !== 'none';
 
   const handleBiddingExpired = useCallback(() => {
     // The window ending here is the same fact the feed acts on: the job can no
@@ -433,6 +466,61 @@ export default function PlaceBidScreen() {
     setEditError(null);
   }, []);
 
+  /* --------------------------------------------------------------- withdraw */
+
+  /**
+   * Withdraw Bid (POST /jobs/{job_id}/bids/{bid_id}/withdraw). Offered only while
+   * the backend still reports the bid PENDING and the window open
+   * (lib/bid.canWithdrawBid), confirmed first through the app's own fade-in
+   * dialog, then sent once — a second tap while the request is in flight is
+   * ignored by the hook. The card follows the 200's own status.
+   */
+  const runWithdraw = useCallback(
+    async (bid: BidResponse) => {
+      setWithdrawError(null);
+      const outcome = await withdrawMyBid(bid.id);
+      if (outcome.ok) return;
+      if (outcome.kind === 'busy') return;
+      if (outcome.kind === 'unauthorized') {
+        router.replace('/(auth)/login' as any);
+        return;
+      }
+      if (outcome.kind === 'network') {
+        showAlert({
+          title: t('jobd_bid_offline_title'),
+          message: t('jobd_withdraw_err_network'),
+          icon: 'wifi-off',
+        });
+      }
+      // A refusal means the gates this screen used are stale.
+      if (shouldResyncAfterBidFailure(outcome.kind)) {
+        void refetch();
+        void refreshMyBid();
+      }
+      setWithdrawError(outcome.message ?? t(bidWithdrawFailureKey(outcome.kind)));
+    },
+    [withdrawMyBid, router, showAlert, t, refetch, refreshMyBid]
+  );
+
+  const confirmWithdraw = useCallback(
+    (bid: BidResponse) => {
+      showAlert({
+        title: t('jobd_withdraw_confirm_title'),
+        message: t('jobd_withdraw_confirm_msg'),
+        icon: 'corner-up-left',
+        buttons: [
+          { text: t('jobd_withdraw_cancel'), style: 'cancel' },
+          {
+            text: t('jobd_withdraw_ok'),
+            style: 'destructive',
+            onPress: () => void runWithdraw(bid),
+          },
+        ],
+      });
+    },
+    [showAlert, t, runWithdraw]
+  );
+
   /* ------------------------------------------------------------------ states */
 
   const header = (title: string) => (
@@ -492,7 +580,11 @@ export default function PlaceBidScreen() {
     const stamp = bidStatusStamp(bid);
     const stampText = stamp ? formatDateTime(stamp.value) : null;
     const reason = bidRejectionReason(bid);
-    const nextStepKey = bidNextStepKey(bid.status);
+    /** Why "Place a new bid" is not offered for a decided bid, or null. */
+    const newBidBlocked = newBidBlockKey(bid, job, activeRole);
+    // P1-C: "The client selected another provider." may only be shown when the
+    // job really went to someone else; a declined bid says so instead.
+    const nextStepKey = bidOutcomeKey(bid, job);
     return (
       <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
         <View style={styles.cardHead}>
@@ -576,7 +668,6 @@ export default function PlaceBidScreen() {
             <Text style={[styles.rowValue, { color: c.text }]}>{stampText}</Text>
           </View>
         ) : null}
-
         {reason ? (
           <View style={styles.row}>
             <Text style={[styles.rowLabel, { color: c.mutedForeground }]}>
@@ -601,15 +692,76 @@ export default function PlaceBidScreen() {
          * message and no form, so the provider is never invited to change a bid
          * the server would refuse.
          */}
-        {canEditBid(bid, job, activeRole) ? (
+        {canEditBid(bid, job, activeRole) || canWithdrawBid(bid, job, activeRole) ? (
+          <View style={styles.bidActions}>
+            {canEditBid(bid, job, activeRole) ? (
+              <TouchableOpacity
+                style={[styles.editBtn, { borderColor: c.primary }]}
+                onPress={() => openEdit(bid)}
+                activeOpacity={0.85}
+              >
+                <Feather name="edit-2" size={14} color={c.primary} />
+                <Text style={[styles.editBtnText, { color: c.primary }]}>
+                  {t('jobd_bid_edit')}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+            {/*
+             * Withdraw Bid — the same gate as Add/Modify (lib/bid.canWithdrawBid:
+             * own bid, still PENDING, window open). It ALWAYS asks first through
+             * the app's fade-in confirmation dialog; the request is sent only
+             * from that dialog's destructive button.
+             */}
+            {canWithdrawBid(bid, job, activeRole) ? (
+              <TouchableOpacity
+                style={[styles.editBtn, { borderColor: c.destructive }]}
+                onPress={() => confirmWithdraw(bid)}
+                disabled={withdrawingBid}
+                activeOpacity={0.85}
+              >
+                {withdrawingBid ? (
+                  <ActivityIndicator size="small" color={c.destructive} />
+                ) : (
+                  <Feather name="corner-up-left" size={14} color={c.destructive} />
+                )}
+                <Text style={[styles.editBtnText, { color: c.destructive }]}>
+                  {t('jobd_withdraw_bid')}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* P1-C — the way out of a rejected/withdrawn bid while the window is
+            still open. Price starts empty; the arrival times and the message are
+            the pilot's own from the previous bid. */}
+        {canPlaceNewBid(bid, job, activeRole) ? (
           <TouchableOpacity
-            style={[styles.editBtn, { borderColor: c.primary }]}
-            onPress={() => openEdit(bid)}
+            style={[styles.submit, { backgroundColor: c.primary, marginTop: 10 }]}
+            onPress={() => {
+              setPrice('');
+              setArrivals(arrivalsFromBid(bid));
+              setMessage(stripProposedTimeLine(bid.message));
+              setPriceError(null);
+              setMessageError(null);
+              setArrivalError(null);
+              setFormError(null);
+              setRetryable(false);
+              setPlaceNew(true);
+            }}
             activeOpacity={0.85}
+            accessibilityRole="button"
           >
-            <Feather name="edit-2" size={14} color={c.primary} />
-            <Text style={[styles.editBtnText, { color: c.primary }]}>{t('jobd_bid_edit')}</Text>
+            <Feather name="send" size={15} color={c.primaryForeground} />
+            <Text style={[styles.submitText, { color: c.primaryForeground }]}>
+              {t('jobd_bid_new_cta')}
+            </Text>
           </TouchableOpacity>
+        ) : null}
+        {newBidBlocked && (bid.status === 'REJECTED' || bid.status === 'WITHDRAWN') ? (
+          <Text style={[styles.nextStepText, { color: c.mutedForeground, marginTop: 8 }]}>
+            {t(newBidBlocked)}
+          </Text>
         ) : null}
       </View>
     );
@@ -700,8 +852,15 @@ export default function PlaceBidScreen() {
 
   /* ---------------------------------------------------------------- my bid */
 
-  if (held) {
+  if (held && !placeNew) {
     const changedLabel = changedStatus ? bidStatusLabelKey(changedStatus) : null;
+    /**
+     * P1-C: REJECTED / WITHDRAWN + window open + nobody assigned → a new bid is
+     * allowed ("one ACTIVE bid per provider per job"). Otherwise the reason is
+     * named instead of leaving the pilot stuck.
+     */
+    const offersNewBid = canPlaceNewBid(held, job, activeRole);
+    const newBidBlocked = newBidBlockKey(held, job, activeRole);
 
     /**
      * The Edit bid gates, all decided in lib/bid so the screen invents nothing:
@@ -1039,11 +1198,22 @@ export default function PlaceBidScreen() {
         ) : null}
 
         {bidSummary(held)}
+        {withdrawError ? (
+          <View style={[styles.errorBox, { borderColor: c.destructive, marginTop: 10 }]}>
+            <Feather name="alert-circle" size={16} color={c.destructive} />
+            <Text style={[styles.errorText, { color: c.destructive }]}>{withdrawError}</Text>
+          </View>
+        ) : null}
         <TouchableOpacity
-          style={[styles.stateBtn, { backgroundColor: c.primary, marginTop: 4 }]}
+          style={[
+            styles.stateBtn,
+            offersNewBid
+              ? { borderWidth: 1, borderColor: c.primary, backgroundColor: 'transparent', marginTop: 8 }
+              : { backgroundColor: c.primary, marginTop: 4 },
+          ]}
           onPress={() => router.back()}
         >
-          <Text style={[styles.stateBtnText, { color: c.primaryForeground }]}>
+          <Text style={[styles.stateBtnText, { color: offersNewBid ? c.primary : c.primaryForeground }]}>
             {t('jobd_bid_close_cta')}
           </Text>
         </TouchableOpacity>
@@ -1102,6 +1272,17 @@ export default function PlaceBidScreen() {
             </View>
           ) : null}
 
+          {/* Item 12 — hidden entirely on 404/403 (see the component). */}
+          <ClientProfileCard jobId={numericId} style={{ marginBottom: 12 }} />
+
+          {showDocsBanner ? (
+            <DocumentsGateBanner
+              documents={kyc.documents}
+              onPress={() => router.push('/profile/documents' as any)}
+              style={{ marginBottom: 12 }}
+            />
+          ) : null}
+
           {/*
            * THE bid form fields — literally the same component the Edit bid
            * sheet renders, so a rule can never apply to one flow and not the
@@ -1153,6 +1334,16 @@ export default function PlaceBidScreen() {
             { backgroundColor: c.background, borderTopColor: c.border, paddingBottom: insets.bottom + 12 },
           ]}
         >
+          {placeNew ? (
+            <TouchableOpacity
+              style={[styles.retry, { borderColor: c.border }]}
+              onPress={() => setPlaceNew(false)}
+              activeOpacity={0.85}
+            >
+              <Feather name="arrow-left" size={15} color={c.text} />
+              <Text style={[styles.retryText, { color: c.text }]}>{t('action_cancel')}</Text>
+            </TouchableOpacity>
+          ) : null}
           {retryable && !bidSubmitting ? (
             <TouchableOpacity
               style={[styles.retry, { borderColor: c.border }]}
@@ -1263,7 +1454,9 @@ const styles = StyleSheet.create({
   refreshNoticeText: { fontFamily: 'Manrope_400Regular', fontSize: 11, flex: 1 },
   /* The bid form fields themselves live in components/BidFormFields, shared by
      the submit screen and the Edit bid sheet — no field style is duplicated. */
+  bidActions: { flexDirection: 'row', gap: 10, marginTop: 4 },
   editBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1271,7 +1464,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 12,
     paddingVertical: 11,
-    marginTop: 4,
   },
   editBtnText: { fontFamily: 'Manrope_700Bold', fontSize: 13 },
   chipWrap: { marginTop: 10 },

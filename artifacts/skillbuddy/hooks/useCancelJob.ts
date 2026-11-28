@@ -53,7 +53,12 @@ export function useCancelJob() {
   const inFlight = useRef(false);
 
   const cancelJob = useCallback(
-    async (jobId: number, reason: string, notes?: string | null): Promise<CancelJobOutcome> => {
+    async (
+      jobId: number,
+      reason: string,
+      notes?: string | null,
+      options?: { acknowledgeFee?: boolean }
+    ): Promise<CancelJobOutcome> => {
       if (inFlight.current) return { ok: false, kind: 'busy', message: null };
       if (!isValidJobId(jobId)) return { ok: false, kind: 'badrequest', message: null };
       // Defence in depth: the screen validates first, but a rejected reason must never
@@ -65,7 +70,10 @@ export function useCancelJob() {
       inFlight.current = true;
       setCancelling(true);
       try {
-        const { data } = await authApi.cancelJob(jobId, buildCancelRequest(reason, notes));
+        const { data } = await authApi.cancelJob(
+          jobId,
+          buildCancelRequest(reason, notes, options?.acknowledgeFee === true)
+        );
         invalidateJobList();
         invalidateJobDetail(jobId);
         // The 200 IS the job here (no envelope). A malformed payload must never put a

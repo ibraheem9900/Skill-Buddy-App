@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { DocumentsSection } from './documents';
+import CertificationsScreen from './certifications';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
@@ -84,6 +86,29 @@ export default function ProfessionalInfoScreen() {
   const { t } = useLanguage();
   const { activeRole } = useRole();
   const isProvider = activeRole === 'PROVIDER';
+  /**
+   * P3-A — Documents and Certifications are TABS INSIDE this screen now.
+   * Nothing was re-implemented: the Documents tab renders the same
+   * DocumentsSection the Documents screen renders, and the Certifications tab
+   * renders the same Certifications screen in its `embedded` mode, so the data,
+   * the uploads and the delete flow are identical.
+   *
+   * `?tab=documents` / `?tab=certifications` keeps the OLD routes working (see
+   * app/profile/documents.tsx and app/profile/certifications.tsx, which redirect
+   * here).
+   */
+  const [tab, setTab] = useState<'profile' | 'documents' | 'certifications'>('profile');
+  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
+  useEffect(() => {
+    if (tabParam === 'documents' || tabParam === 'certifications' || tabParam === 'profile') {
+      setTab(tabParam);
+    }
+  }, [tabParam]);
+  const TABS: { key: 'profile' | 'documents' | 'certifications'; label: string }[] = [
+    { key: 'profile', label: t('prof_title') },
+    { key: 'documents', label: t('profile_documents') },
+    { key: 'certifications', label: t('cert_title') },
+  ];
   const { status, profile, errorMessage, load, refresh, seedProfile, seedCurrentStatus } = useProviderProfile();
   // Real client stats for the CLIENT branch (GET /clients/profile).
   const clientStats = useClientProfile();
@@ -224,7 +249,38 @@ export default function ProfessionalInfoScreen() {
         )}
       </View>
 
-      {!isProvider ? (
+      {/* P3-A — the tabs that absorb the old Documents / Certifications entries. */}
+      {isProvider ? (
+        <View style={[styles.tabs, { borderBottomColor: c.border, backgroundColor: c.surface }]}>
+          {TABS.map((entry) => {
+            const active = tab === entry.key;
+            return (
+              <TouchableOpacity
+                key={entry.key}
+                style={[styles.tab, active && { borderBottomColor: c.primary }]}
+                onPress={() => setTab(entry.key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <Text
+                  style={[styles.tabText, { color: active ? c.primary : c.mutedForeground }]}
+                  numberOfLines={1}
+                >
+                  {entry.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      ) : null}
+
+      {tab === 'documents' ? (
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <DocumentsSection />
+        </ScrollView>
+      ) : tab === 'certifications' ? (
+        <CertificationsScreen embedded />
+      ) : !isProvider ? (
         <View style={{ padding: 20 }}>
           <View style={styles.statGrid}>
             {[
@@ -595,6 +651,9 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   header: { paddingHorizontal: 20, paddingVertical: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1 },
   headerTitle: { fontFamily: 'Manrope_700Bold', fontSize: 18 },
+  tabs: { flexDirection: 'row', borderBottomWidth: 1 },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  tabText: { fontFamily: 'Manrope_600SemiBold', fontSize: 12 },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   stateCard: { margin: 20, borderWidth: 1, borderRadius: 14, padding: 24, alignItems: 'center', gap: 10 },
   stateTitle: { fontFamily: 'Manrope_700Bold', fontSize: 16, textAlign: 'center' },

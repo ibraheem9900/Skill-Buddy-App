@@ -12,6 +12,7 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useRole } from '@/context/RoleContext';
@@ -29,6 +30,7 @@ import { useJobBids } from '@/hooks/useJobBids';
 import { useJobBiddingRealtime } from '@/hooks/useJobBiddingRealtime';
 import { useOnRealtimeReconnect } from '@/context/RealtimeContext';
 import { useAcceptBid } from '@/hooks/useAcceptBid';
+import { PAYMENT_UI_ENABLED } from '@/features/payments/constants/paymentRules';
 import { useRejectBid } from '@/hooks/useRejectBid';
 import { useRestartJobTimer } from '@/hooks/useRestartJobTimer';
 import { useConvertJobToRegular } from '@/hooks/useConvertJobToRegular';
@@ -45,7 +47,7 @@ import {
   type BidTaskWindow,
 } from '@/lib/bidTimes';
 import { splitTable } from '@/lib/jobSchedule';
-import { formatDayLabel } from '@/lib/timeSlots';
+import { clockOf, formatDayLabel, formatTimeLabel } from '@/lib/timeSlots';
 import {
   canRestartJobTimer,
   isRestartNotAllowed,
@@ -81,6 +83,7 @@ import {
   type BidLocale,
   type BidSortId,
 } from '@/lib/bid';
+import { adaptBid } from '@/lib/bidsAdapter';
 import type { BidResponse, JobResponse } from '@/types';
 
 /** The server's `recommended` block is already the top 3; this is a hard cap. */
@@ -126,6 +129,12 @@ function ProviderSheet({
   const months = useMemo(() => splitTable(t('post_sched_months')), [t]);
   const weekdays = useMemo(() => splitTable(t('post_sched_weekdays')), [t]);
 
+  /** The photo falls back to the initial only when the URL is missing or breaks. */
+  const [photoFailed, setPhotoFailed] = useState(false);
+  useEffect(() => {
+    setPhotoFailed(false);
+  }, [bid?.id]);
+
   const row = (label: string, value: string | null) =>
     value === null ? null : (
       <View key={label} style={[styles.sheetRow, { borderTopColor: c.border }]}>
@@ -134,6 +143,8 @@ function ProviderSheet({
       </View>
     );
 
+  /** The SAME adapters the bid card uses — one offer, one presentation. */
+  const ui = bid ? adaptBid(bid, locale, t('pilot_fallback_name')) : null;
   const statusKey = bid ? bidStatusLabelKey(bid.status) : null;
   const submitted = bid ? formatDateTime(bid.created_at) : null;
   /** The pilot's proposed start(s); the stored line is never shown raw. */
@@ -152,6 +163,25 @@ function ProviderSheet({
       )
     : null;
 
+  /** The same per-day rows the bid card shows, so the sheet never runs them together. */
+  const arrivalRows = bid
+    ? [...arrivalsFromBid(bid)]
+        .filter((entry) => Number.isFinite(entry.minutes))
+        .sort((a, b) => a.taskNumber - b.taskNumber || a.minutes - b.minutes)
+        .map((entry) => {
+          const task = tasks.find((item) => item.number === entry.taskNumber);
+          const clock = formatTimeLabel(clockOf(entry.minutes), {
+            am: t('post_sched_am'),
+            pm: t('post_sched_pm'),
+          });
+          const day = task?.day ? formatDayLabel(task.day, months, weekdays) : null;
+          return {
+            key: `${entry.taskNumber}-${entry.minutes}`,
+            text: `${t('post_task_n', { n: entry.taskNumber })} · ${day ? `${day}, ` : ''}${clock}`,
+          };
+        })
+    : [];
+
   return (
     <BottomSheet visible={!!bid} onClose={onClose} title={t('cbids_provider_title')}>
       {bid ? (
@@ -162,16 +192,22 @@ function ProviderSheet({
           contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
           showsVerticalScrollIndicator={false}
         >
-          <View style={{ paddingBottom: 8 }}>
+          <View style={{ paddingBottom: 8, paddingHorizontal: 16 }}>
           <View style={styles.sheetHead}>
-            <View style={[styles.sheetAvatar, { backgroundColor: c.muted }]}>
-              <Text style={[styles.sheetInitial, { color: c.primary }]}>
-                {(providerDisplayName(bid.provider.name, t('pilot_fallback_name')) || '?')
-                  .trim()
-                  .charAt(0)
-                  .toUpperCase() || '?'}
-              </Text>
-            </View>
+            {ui?.avatarUrl && !photoFailed ? (
+              <Image
+                source={{ uri: ui.avatarUrl }}
+                style={styles.sheetAvatar}
+                contentFit="cover"
+                onError={() => setPhotoFailed(true)}
+              />
+            ) : (
+              <View style={[styles.sheetAvatar, { backgroundColor: c.muted }]}>
+                <Text style={[styles.sheetInitial, { color: c.primary }]}>
+                  {ui?.avatarInitial ?? '?'}
+                </Text>
+              </View>
+            )}
             <View style={{ flex: 1 }}>
               <Text style={[styles.sheetName, { color: c.text }]}>
                 {providerDisplayName(bid.provider.name, t('pilot_fallback_name'))}
@@ -184,32 +220,39 @@ function ProviderSheet({
             </View>
           </View>
 
-          {row(t('cbids_provider_price'), formatBidPriceLocale(bid.offered_price, locale))}
+          {row(t('cbids_provider_price'), ui?.priceLabel ?? null)}
+          {/* ONE row per day: "Day 1 · Tue 24 November, 8:30 AM". A multi-day
+              offer used to be one run-on line with every day joined by " · ". */}
+          {arrivalRows.length > 0 ? (
+            <View style={[styles.sheetRow, { borderTopColor: c.border }]}>
+              <Text style={[styles.sheetLabel, { color: c.mutedForeground }]}>
+                {t('cbids_provider_arrival')}
+              </Text>
+              {arrivalRows.map((line) => (
+                <Text key={line.key} style={[styles.sheetValue, { color: c.text }]}>
+                  {line.text}
+                </Text>
+              ))}
+            </View>
+          ) : proposed ? (
+            row(t('cbids_provider_arrival'), proposed.text)
+          ) : null}
+          {row(t('cbids_provider_rating'), ui?.ratingLabel ?? null)}
+          {row(t('cbids_provider_badges'), ui?.badgesCount === null || ui?.badgesCount === undefined ? null : String(ui.badgesCount))}
+          {row(t('cbids_provider_jobs'), ui?.jobsCompleted === null || ui?.jobsCompleted === undefined ? null : String(ui.jobsCompleted))}
           {row(
-            t('cbids_provider_arrival'),
-            proposed
-              ? proposed.single
-                ? t('bid_starts', { time: proposed.text })
-                : proposed.text
-              : null
+            t('cbids_provider_acceptance'),
+            ui?.acceptancePercent === null || ui?.acceptancePercent === undefined
+              ? t('cbids_provider_no_data')
+              : `${ui.acceptancePercent}%`
           )}
-          {row(
-            t('cbids_provider_rating'),
-            typeof bid.provider.star_rating === 'number'
-              ? bid.provider.star_rating.toFixed(1)
-              : null
-          )}
-          {row(t('cbids_provider_badges'), String(bid.provider.badge_count))}
-          {row(t('cbids_provider_jobs'), String(bid.provider.total_jobs_completed))}
-          {row(t('cbids_provider_acceptance'), `${bid.provider.acceptance_rate}%`)}
           {row(
             t('cbids_provider_response'),
-            typeof bid.provider.response_time_avg === 'number' &&
-              bid.provider.response_time_avg > 0
-              ? t('cbids_provider_minutes', { n: bid.provider.response_time_avg })
+            ui?.responseMinutes != null
+              ? t('cbids_provider_minutes', { n: ui.responseMinutes })
               : t('cbids_provider_no_data')
           )}
-          {row(t('cbids_provider_distance'), formatBidDistanceLocale(bid.distance_km, locale))}
+          {row(t('cbids_provider_distance'), ui?.distanceLabel ?? null)}
           {row(t('jobd_bid_summary_status'), statusKey ? t(statusKey) : null)}
           {row(t('jobd_bid_summary_submitted'), submitted)}
 
@@ -218,9 +261,7 @@ function ProviderSheet({
               {t('cbids_provider_message')}
             </Text>
             <Text style={[styles.sheetMessage, { color: c.text }]}>
-              {stripProposedTimeLine(bid.message).length > 0
-                ? stripProposedTimeLine(bid.message)
-                : t('cbids_provider_no_message')}
+              {ui?.message ?? t('cbids_provider_no_message')}
             </Text>
           </View>
 
@@ -448,6 +489,7 @@ export default function JobBidsScreen() {
     serverMessage,
     recommended,
     otherOffers,
+    favourites,
     all,
     total,
     refreshing,
@@ -859,12 +901,19 @@ export default function JobBidsScreen() {
       closeAcceptSheet();
       setSheetBid(null);
       await Promise.all([refetchJob(), refresh()]);
-      // The next step after an accepted bid is payment, and payment is a step on
-      // Job Details (there is no separate payment screen). Go there at once, so
-      // the client sees the "Awaiting payment" state and the confirm-payment
-      // action instead of being left on a bidding screen with a stopped timer.
+      // The next step after an accepted bid is PAYMENT: the bidder is finalised
+      // and the job is Short Listed, but nothing is assigned until the client
+      // pays, and the client has 10 minutes. Go straight to the Payment screen so
+      // the countdown starts in front of them instead of leaving them on a
+      // bidding screen with a stopped timer.
       // `replace`, not `push`: going Back must not reopen the race that is over.
-      router.replace(`/job/${job.id}` as any);
+      // PAYMENT_UI_ENABLED=false restores the previous destination (Job Details)
+      // once the real payment API replaces the mock.
+      if (PAYMENT_UI_ENABLED) {
+        router.replace(`/payment?jobId=${job.id}` as any);
+      } else {
+        router.replace(`/job/${job.id}` as any);
+      }
       return;
     }
 
@@ -1290,7 +1339,7 @@ export default function JobBidsScreen() {
           </Text>
         </View>
       ) : windowOpen && deadline !== null ? (
-        <View style={{ marginTop: 12 }}>
+        <View style={{ marginTop: 12, paddingHorizontal: 16 }}>
           <CountdownTimer
             endsAt={deadline}
             urgency={job?.is_urgent ? 'urgent' : 'regular'}
@@ -1520,6 +1569,8 @@ export default function JobBidsScreen() {
 
   return shell(
     <>
+    {/* Fix 5: the last card carries Accept/Decline, so the list always keeps a
+        real gap under it — the system inset PLUS the screen's own 24. */}
     <FlatList
       data={listData}
       keyExtractor={(bid) => String(bid.id)}
@@ -1554,10 +1605,32 @@ export default function JobBidsScreen() {
         selectedBid ? null : <View style={{ paddingHorizontal: 16 }}>{emptyState()}</View>
       }
       ListFooterComponent={
-        // The remaining offers live behind this button, BELOW the cards; it only
-        // exists when the backend actually sent some (JobBidsResponse.other_offers),
-        // and it is gone once a provider has been picked.
-        hasMoreOffers && !selectedBid ? (
+        <>
+        {/* The client's shortlist. The schema guarantees these bids ALSO appear
+            in recommended/other_offers, so useJobBids removes them from here
+            (recommended wins) and the group is genuinely empty most of the time.
+            Header only for a non-empty group. */}
+        {favourites.length > 0 && !selectedBid ? (
+          <View style={[styles.section, { paddingHorizontal: 16 }]}>
+            <Text style={[styles.sectionTitle, { color: c.text }]}>
+              {t('cbids_favourites_section')}
+            </Text>
+            {favourites.map((bid) => (
+              <BidOfferCard
+                key={`fav-${bid.id}`}
+                bid={bid}
+                tasks={tasks}
+                locale={locale}
+                onPress={() => setSheetBid(bid)}
+                onViewProfile={() => router.push(`/provider/${bid.provider.id}` as any)}
+              />
+            ))}
+          </View>
+        ) : null}
+        {/* The remaining offers live behind this button, BELOW the cards; it only
+            exists when the backend actually sent some (JobBidsResponse.other_offers),
+            and it is gone once a provider has been picked. */}
+        {hasMoreOffers && !selectedBid ? (
           <TouchableOpacity
             style={[styles.viewAllBtn, { borderColor: c.primary }]}
             onPress={() => setShowAll((prev) => !prev)}
@@ -1572,9 +1645,10 @@ export default function JobBidsScreen() {
               color={c.primary}
             />
           </TouchableOpacity>
-        ) : null
+        ) : null}
+        </>
       }
-      contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+      contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 24) + 24 }}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -1669,7 +1743,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontFamily: 'Manrope_700Bold', fontSize: 15, marginBottom: 10 },
   viewAllBtn: { marginHorizontal: 16, marginTop: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1, borderRadius: 12, paddingVertical: 11 },
   viewAllText: { fontFamily: 'Manrope_600SemiBold', fontSize: 13 },
-  optionsCard: { marginTop: 12, borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 },
+  optionsCard: { marginTop: 12, marginHorizontal: 16, borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 },
   optionsHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   optionsTitle: { fontFamily: 'Manrope_700Bold', fontSize: 14 },
   optionsCounter: { fontFamily: 'Manrope_500Medium', fontSize: 12 },

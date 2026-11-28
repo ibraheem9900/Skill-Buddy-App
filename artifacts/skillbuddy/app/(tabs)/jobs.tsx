@@ -27,6 +27,7 @@ import { filterJobsBySearch, isClientProfileMissing, resolveJobsViewState } from
 import { jobDetailsRoute } from '@/lib/jobRoute';
 import { resolveJobStatus } from '@/lib/jobStatus';
 import useJobList from '@/hooks/useJobList';
+import useJobHistory from '@/hooks/useJobHistory';
 import {
   DEFAULT_JOB_SORT,
   hasDistanceData,
@@ -126,6 +127,10 @@ function JobsScreen() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const providerMode = activeRole === 'PROVIDER';
   const TAB_HEIGHT = Platform.OS === 'web' ? 84 : 60;
+
+  /** Client: Active jobs (GET /jobs) or finished jobs (per-status reads). */
+  const [clientView, setClientView] = useState<'active' | 'history'>('active');
+  const history = useJobHistory(!providerMode && clientView === 'history');
 
   const {
     status,
@@ -459,6 +464,33 @@ function JobsScreen() {
         <>
           {/* ONE slim summary row: the active sort (a button, not a filter
               popup) and the result count. */}
+          <View style={[styles.filterBlock, { borderBottomColor: c.border }]}>
+            <View style={styles.filterRow}>
+              {(['active', 'history'] as const).map((key) => {
+                const active = clientView === key;
+                return (
+                  <TouchableOpacity
+                    key={key}
+                    style={[styles.chip, { backgroundColor: active ? c.primary : c.muted }]}
+                    onPress={() => setClientView(key)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: active ? c.primaryForeground : c.mutedForeground },
+                      ]}
+                    >
+                      {t(key === 'active' ? 'history_tab_active' : 'history_tab_history')}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          {clientView === 'active' ? (
           <View style={[styles.summaryRow, { borderBottomColor: c.border }]}>
             <TouchableOpacity
               style={[styles.activeChip, { backgroundColor: c.primaryLight, borderColor: c.primary }]}
@@ -476,8 +508,83 @@ function JobsScreen() {
               {t('jobs_result_count', { n: visibleJobs.length })}
             </Text>
           </View>
+          ) : null}
 
-          {view === 'loading' ? (
+          {clientView === 'history' ? (
+            <FlatList
+              data={history.jobs}
+              keyExtractor={(job) => `h-${job.id}`}
+              contentContainerStyle={{
+                padding: 20,
+                paddingBottom: TAB_HEIGHT + insets.bottom + 20,
+                flexGrow: 1,
+              }}
+              showsVerticalScrollIndicator={false}
+              refreshControl={
+                <RefreshControl
+                  refreshing={history.refreshing}
+                  onRefresh={history.refresh}
+                  tintColor={c.primary}
+                  colors={[c.primary]}
+                />
+              }
+              // Real offset pagination: each finished status keeps its own
+              // cursor (hooks/useJobHistory), so scrolling keeps loading older
+              // rows until every status is exhausted.
+              onEndReachedThreshold={0.4}
+              onEndReached={() => {
+                if (history.hasMore) void history.loadMore();
+              }}
+              ListHeaderComponent={
+                history.status === 'error' ? (
+                  <TouchableOpacity onPress={history.retry} style={{ paddingBottom: 10 }}>
+                    <Text style={[styles.footerText, { color: c.mutedForeground }]}>
+                      {t('history_error')} · {t('jobs_retry')}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null
+              }
+              ListFooterComponent={
+                history.loadingMore ? (
+                  <View style={styles.footer}>
+                    <ActivityIndicator color={c.primary} />
+                  </View>
+                ) : history.inlineError ? (
+                  <TouchableOpacity
+                    onPress={() => void history.loadMore()}
+                    style={styles.footer}
+                    accessibilityRole="button"
+                  >
+                    <Text style={[styles.footerText, { color: c.mutedForeground }]}>
+                      {t('jobs_inline_error')} · {t('jobs_retry')}
+                    </Text>
+                  </TouchableOpacity>
+                ) : history.jobs.length > 0 && !history.hasMore ? (
+                  <View style={styles.footer}>
+                    <Text style={[styles.footerText, { color: c.mutedForeground }]}>
+                      {t('history_end')}
+                    </Text>
+                  </View>
+                ) : null
+              }
+              ListEmptyComponent={
+                history.status === 'loading' ? (
+                  <View style={styles.stateWrap}>
+                    <ActivityIndicator color={c.primary} />
+                  </View>
+                ) : (
+                  <EmptyState
+                    icon="clock"
+                    title={t('history_empty_title')}
+                    subtitle={t('history_empty_sub')}
+                  />
+                )
+              }
+              renderItem={({ item }) => (
+                <JobCard job={item} onPress={() => openJob(item)} />
+              )}
+            />
+          ) : view === 'loading' ? (
             <View style={styles.stateWrap}>
               <ActivityIndicator color={c.primary} size="large" />
             </View>

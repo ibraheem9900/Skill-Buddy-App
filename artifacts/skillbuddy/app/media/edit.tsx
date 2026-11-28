@@ -34,7 +34,8 @@ export default function EditMediaScreen() {
 
   const goBack = useCallback(() => {
     if (router.canGoBack()) router.back();
-    else router.replace('/profile/my-media' as any);
+    // P3-A: the "My Media" route is gone; the profile tab is the safe fallback.
+    else router.replace('/(tabs)/profile' as any);
   }, [router]);
 
   const handleSaved = useCallback(

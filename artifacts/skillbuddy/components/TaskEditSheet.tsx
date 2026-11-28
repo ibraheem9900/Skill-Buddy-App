@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import BottomSheet from '@/components/BottomSheet';
+import HoursStepper from '@/components/HoursStepper';
 import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import {
@@ -239,23 +240,15 @@ export default function TaskEditSheet({
 
         <View style={[styles.hoursRow, { borderColor: c.border, backgroundColor: c.card }]}>
           <Text style={[styles.rowLabel, { color: c.text }]}>{t('post_task_hours')}</Text>
-          <View style={styles.stepper}>
-            <TouchableOpacity
-              onPress={() => setHours((value) => Math.max(1, value - 1))}
-              disabled={clamped <= 1}
-              accessibilityRole="button"
-            >
-              <Feather name="minus" size={16} color={clamped <= 1 ? c.mutedForeground : c.primary} />
-            </TouchableOpacity>
-            <Text style={[styles.stepperValue, { color: c.text }]}>{clamped}</Text>
-            <TouchableOpacity
-              onPress={() => setHours((value) => (atCap ? value : value + 1))}
-              disabled={atCap}
-              accessibilityRole="button"
-            >
-              <Feather name="plus" size={16} color={atCap ? c.mutedForeground : c.primary} />
-            </TouchableOpacity>
-          </View>
+          <HoursStepper
+            compact
+            value={clamped}
+            max={cap ?? 1}
+            onChange={setHours}
+            disabled={cap === null}
+            decreaseLabel={`${t('post_task_hours')} -1`}
+            increaseLabel={`${t('post_task_hours')} +1`}
+          />
         </View>
 
         {clamped !== hours ? (

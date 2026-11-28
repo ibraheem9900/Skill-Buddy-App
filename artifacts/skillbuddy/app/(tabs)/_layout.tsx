@@ -9,6 +9,7 @@ import { usePathname } from 'expo-router';
 import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import SuspensionGate from '@/components/SuspensionGate';
+import RemindersOverlay from '@/components/RemindersOverlay';
 import TabPagerBar, { type TabPagerBarProps } from '@/components/tabBar/TabPagerBar';
 import { TabPagerIndexContext } from '@/components/tabBar/TabPagerContext';
 import { tabIndex } from '@/lib/tabNav';
@@ -127,6 +128,8 @@ export default function TabLayout() {
     <SuspensionGate>
       <TabHaptics />
       {isLiquidGlassAvailable() ? <NativeTabLayout /> : <ClassicTabLayout />}
+      {/* Item 2 — ONE floating reminder for every main tab. */}
+      <RemindersOverlay />
     </SuspensionGate>
   );
 }

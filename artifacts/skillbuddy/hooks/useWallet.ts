@@ -153,5 +153,13 @@ export function useProviderWallet() {
   const balance = data?.wallet?.balance ?? '0';
   const transactions = data?.transactions ?? [];
 
-  return { status, balance, transactions, load, refresh: () => load(true) };
+  return {
+    status,
+    balance,
+    /** The raw wallet: available_balance / held_balance may be absent. */
+    wallet: data?.wallet ?? null,
+    transactions,
+    load,
+    refresh: () => load(true),
+  };
 }

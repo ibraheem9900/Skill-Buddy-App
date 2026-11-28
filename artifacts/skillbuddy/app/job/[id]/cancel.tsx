@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -20,6 +20,13 @@ import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollV
 import { useAuth } from '@/context/AuthContext';
 import { useJobDetail } from '@/hooks/useJobDetail';
 import { useCancelJob } from '@/hooks/useCancelJob';
+import { authApi } from '@/services/api';
+import {
+  formatFeeEur,
+  hoursUntilStart,
+  resolveCancellationNotice,
+} from '@/lib/cancellationFee';
+import type { CancellationQuote } from '@/types';
 import {
   CANCEL_REASON_MAX_LENGTH,
   canCancelJob,
@@ -32,6 +39,15 @@ import {
   validateCancelReason,
 } from '@/lib/jobCancel';
 import { FEEDBACK_DISPUTE_CREATE_ENABLED } from '@/lib/feedback';
+import {
+  CANCEL_REASONS,
+  OTHER_REASON_MAX,
+  canSubmitCancelReason,
+  cancelReasonFormError,
+  isOtherReason,
+  resolveCancelReasonPayload,
+  type CancelReasonCode,
+} from '@/lib/cancelReasons';
 
 /**
  * Cancel Job — POST /api/v1/jobs/{job_id}/cancel (schema JobCancelRequest).
@@ -71,26 +87,69 @@ export default function CancelJobScreen() {
     useJobDetail(numericId);
   const { cancelJob, cancelling } = useCancelJob();
 
-  const [reason, setReason] = useState('');
+  // Item 7 — a single-select list instead of free text. "Other" reveals the
+  // only text field; every other choice sends its canonical English label.
+  const [reasonCode, setReasonCode] = useState<CancelReasonCode | null>(null);
+  const [otherText, setOtherText] = useState('');
   const [notes, setNotes] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [retryable, setRetryable] = useState(false);
+
+  /*
+   * THE FEE NOTICE — the backend's quote first, the local 24h/12h table only
+   * when the quote cannot be read. "Time left" is the job's absolute
+   * scheduled_at versus now; the API charge is authoritative, and the estimate
+   * is labelled as such on screen because a device clock can be wrong.
+   */
+  const [quote, setQuote] = useState<CancellationQuote | null>(null);
+  useEffect(() => {
+    if (numericId === null) return;
+    let alive = true;
+    void authApi
+      .getCancellationQuote(numericId)
+      .then(({ data }) => {
+        if (alive) setQuote(data);
+      })
+      .catch(() => {
+        /* No quote endpoint / network: the local tier still words the notice. */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [numericId]);
+
+  const notice = useMemo(
+    () =>
+      resolveCancellationNotice({
+        quote,
+        hoursLeft: hoursUntilStart(job?.scheduled_at, Date.now()),
+      }),
+    [quote, job?.scheduled_at]
+  );
+  const feeLabel = notice.amountCents !== null ? formatFeeEur(notice.amountCents) : null;
 
   const doCancel = useCallback(async () => {
     if (numericId === null) return;
     setFormError(null);
     setRetryable(false);
 
-    const outcome = await cancelJob(numericId, reason, notes);
+    const payloadReason = resolveCancelReasonPayload({ code: reasonCode, otherText });
+    if (!payloadReason) return;
+    const outcome = await cancelJob(numericId, payloadReason, notes, {
+      acknowledgeFee: notice.amountCents !== null,
+    });
 
     if (outcome.ok) {
       // The whole job comes from the response — reason, notes, cancelled_at, the fee
       // flag and every derived flag. Nothing is patched locally.
       applyJob(outcome.job);
+      const charged = outcome.job.cancellation_fee_charged && feeLabel;
       showAlert({
         title: t('jobd_cancel_success_title'),
-        message: t('jobd_cancel_success_msg'),
+        message: charged
+          ? `${t('jobd_cancel_success_msg')}\n\n${t('cancel_fee_charged', { amount: feeLabel })}`
+          : t('jobd_cancel_success_msg'),
         icon: 'check-circle',
       });
       router.back();
@@ -146,28 +205,45 @@ export default function CancelJobScreen() {
     // 403 / 404 / 422 / 5xx — the backend's own message wins when it sent one.
     setFormError(cancelJobFailureMessage(outcome, t));
     setRetryable(true);
-  }, [numericId, reason, notes, cancelJob, applyJob, refetch, showAlert, t, router]);
+  }, [numericId, reasonCode, otherText, notes, cancelJob, applyJob, refetch, showAlert, t, router, notice, feeLabel]);
 
   const submit = useCallback(() => {
     if (cancelling) return;
-    const invalid = validateCancelReason(reason);
+    const invalid = cancelReasonFormError({ code: reasonCode, otherText });
     if (invalid) {
-      setReasonError(t(invalid));
+      setReasonError(t(invalid as any));
+      return;
+    }
+    const payloadReason = resolveCancelReasonPayload({ code: reasonCode, otherText });
+    if (!payloadReason) {
+      setReasonError(t('jobd_cancel_err_reason_required'));
       return;
     }
     setReasonError(null);
     setFormError(null);
     setRetryable(false);
+    // CANCELLATION FEE (Module 7): the fee is shown BEFORE the client confirms,
+    // as the first and most prominent line, so nobody cancels without seeing what
+    // it costs. The backend still decides whether the fee is actually charged
+    // (cancellation_fee_charged); this dialog only promises it up front.
+    const feeLine = feeLabel
+      ? `${t('cancel_fee_confirm_msg', { amount: feeLabel })}\n\n`
+      : '';
     showAlert({
-      title: t('jobd_cancel_confirm_title'),
-      message: t('jobd_cancel_confirm_msg'),
-      icon: 'alert-triangle',
+      title: feeLabel ? t('pay_cancel_fee_title') : t('jobd_cancel_confirm_title'),
+      message: `${feeLine}${t('jobd_cancel_confirm_msg')}`,
+      icon: feeLabel ? 'alert-triangle' : 'help-circle',
       buttons: [
-        { text: t('jobd_cancel_confirm_cta'), onPress: () => void doCancel() },
+        {
+          text: feeLabel
+            ? t('cancel_fee_cta', { amount: feeLabel })
+            : t('jobd_cancel_confirm_cta'),
+          onPress: () => void doCancel(),
+        },
         { text: t('job_keep'), style: 'cancel' },
       ],
     });
-  }, [cancelling, reason, showAlert, t, doCancel]);
+  }, [cancelling, reasonCode, otherText, showAlert, t, doCancel, feeLabel]);
 
   /* ------------------------------------------------------------------ states */
 
@@ -254,37 +330,112 @@ export default function CancelJobScreen() {
             </Text>
           </View>
 
+          {feeLabel ? (
+            <View style={[styles.feeNotice, { backgroundColor: c.card }]}>
+              <Feather name="alert-triangle" size={18} color="#B45309" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.feeTitle}>
+                  {t('cancel_fee_notice', { amount: feeLabel })}
+                </Text>
+                <Text style={[styles.feeText, { color: c.mutedForeground }]}>
+                  {notice.source === 'estimate'
+                    ? t('cancel_fee_notice_estimate')
+                    : t('cancel_fee_notice_sub')}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+
+          {/* The backend quoted charge_type NONE (e.g. no pilot assigned yet):
+              say so plainly, never leave the client guessing. */}
+          {!feeLabel && notice.source === 'backend' ? (
+            <View style={[styles.feeNotice, { backgroundColor: c.card, borderColor: c.border, borderWidth: 1 }]}>
+              <Feather name="check-circle" size={18} color={c.success} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.feeTitle, { color: c.text }]}>{t('cancel_fee_none')}</Text>
+                <Text style={[styles.feeText, { color: c.mutedForeground }]}>{
+                  t('cancel_fee_none_sub')
+                }</Text>
+              </View>
+            </View>
+          ) : null}
+
           <Text style={[styles.label, { color: c.text }]}>{t('jobd_cancel_reason_label')}</Text>
-          <TextInput
-            style={[
-              styles.input,
-              styles.textarea,
-              {
-                backgroundColor: c.card,
-                color: c.text,
-                borderColor: reasonError ? c.destructive : c.border,
-              },
-            ]}
-            value={reason}
-            onChangeText={(v) => {
-              setReason(v);
-              if (reasonError) setReasonError(null);
-            }}
-            placeholder={t('jobd_cancel_reason_ph')}
-            placeholderTextColor={c.mutedForeground}
-            multiline
-            textAlignVertical="top"
-            maxLength={CANCEL_REASON_MAX_LENGTH}
-            editable={!cancelling}
-          />
-          <View style={styles.metaRow}>
-            <Text style={[styles.hint, { color: reasonError ? c.destructive : c.mutedForeground }]}>
-              {reasonError ?? t('jobd_cancel_reason_hint')}
-            </Text>
-            <Text style={[styles.counter, { color: c.mutedForeground }]}>
-              {reason.trim().length}/{CANCEL_REASON_MAX_LENGTH}
-            </Text>
+          <Text style={[styles.hint, { color: c.mutedForeground, marginBottom: 8 }]}>
+            {t('cancel_reason_pick')}
+          </Text>
+          <View style={[styles.reasonList, { borderColor: reasonError ? c.destructive : c.border, backgroundColor: c.card }]}>
+            {CANCEL_REASONS.map((option, index) => {
+              const selected = reasonCode === option.code;
+              return (
+                <TouchableOpacity
+                  key={option.code}
+                  style={[
+                    styles.reasonRow,
+                    index < CANCEL_REASONS.length - 1 && { borderBottomWidth: 1, borderBottomColor: c.border },
+                  ]}
+                  onPress={() => {
+                    setReasonCode(option.code);
+                    setReasonError(null);
+                  }}
+                  disabled={cancelling}
+                  activeOpacity={0.7}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                >
+                  <View
+                    style={[
+                      styles.radio,
+                      { borderColor: selected ? c.primary : c.border },
+                    ]}
+                  >
+                    {selected ? <View style={[styles.radioDot, { backgroundColor: c.primary }]} /> : null}
+                  </View>
+                  <Text style={[styles.reasonText, { color: selected ? c.text : c.mutedForeground }]}>
+                    {t(option.labelKey as any)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
+
+          {isOtherReason(reasonCode) ? (
+            <>
+              <TextInput
+                style={[
+                  styles.input,
+                  styles.textarea,
+                  {
+                    backgroundColor: c.card,
+                    color: c.text,
+                    borderColor: reasonError ? c.destructive : c.border,
+                    marginTop: 12,
+                  },
+                ]}
+                value={otherText}
+                onChangeText={(v) => {
+                  setOtherText(v);
+                  if (reasonError) setReasonError(null);
+                }}
+                placeholder={t('cancel_reason_other_placeholder')}
+                placeholderTextColor={c.mutedForeground}
+                multiline
+                textAlignVertical="top"
+                maxLength={OTHER_REASON_MAX}
+                editable={!cancelling}
+              />
+              <View style={styles.metaRow}>
+                <Text style={[styles.hint, { color: reasonError ? c.destructive : c.mutedForeground }]}>
+                  {reasonError ?? t('cancel_reason_other_hint')}
+                </Text>
+                <Text style={[styles.counter, { color: c.mutedForeground }]}>
+                  {otherText.length}/{OTHER_REASON_MAX}
+                </Text>
+              </View>
+            </>
+          ) : reasonError ? (
+            <Text style={[styles.hint, { color: c.destructive, marginTop: 6 }]}>{reasonError}</Text>
+          ) : null}
 
           <Text style={[styles.label, { color: c.text }]}>{t('jobd_cancel_notes_label')}</Text>
           <TextInput
@@ -313,10 +464,11 @@ export default function CancelJobScreen() {
             style={[
               styles.submit,
               { backgroundColor: c.destructive },
-              cancelling && styles.submitBusy,
+              (cancelling || !canSubmitCancelReason({ code: reasonCode, otherText })) &&
+                styles.submitBusy,
             ]}
             onPress={submit}
-            disabled={cancelling}
+            disabled={cancelling || !canSubmitCancelReason({ code: reasonCode, otherText })}
             activeOpacity={0.85}
           >
             {cancelling ? (
@@ -389,6 +541,18 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   warnText: { flex: 1, fontFamily: 'Manrope_400Regular', fontSize: 13, lineHeight: 19 },
+  feeNotice: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'flex-start',
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+    borderRadius: 14,
+    padding: 14,
+    marginTop: 8,
+  },
+  feeTitle: { fontFamily: 'Manrope_700Bold', fontSize: 14, color: '#B45309' },
+  feeText: { fontFamily: 'Manrope_400Regular', fontSize: 11.5, lineHeight: 16, marginTop: 3 },
   label: { fontFamily: 'Manrope_600SemiBold', fontSize: 14, marginTop: 12, marginBottom: 8 },
   input: {
     borderWidth: 1,
@@ -427,7 +591,26 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     marginTop: 24,
   },
-  submitBusy: { opacity: 0.7 },
+  reasonList: { borderWidth: 1, borderRadius: 14, overflow: 'hidden', backgroundColor: 'transparent' },
+  reasonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    minHeight: 44,
+  },
+  radio: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioDot: { width: 10, height: 10, borderRadius: 5 },
+  reasonText: { flex: 1, fontFamily: 'Manrope_500Medium', fontSize: 14, lineHeight: 19 },
+  submitBusy: { opacity: 0.5 },
   submitText: { fontFamily: 'Manrope_700Bold', fontSize: 15, color: '#FFFFFF' },
   retry: {
     flexDirection: 'row',

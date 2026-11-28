@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler } from 'react-native';
+import { resolveBackAction } from '@/lib/backNavigation';
 import { ActivityIndicator, Alert, FlatList, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter, useRoute } from 'expo-router';
@@ -21,6 +23,7 @@ import { useJobDetail } from '@/hooks/useJobDetail';
 import { useTaskFeedbackCounts } from '@/hooks/useTaskFeedback';
 import { useFeedbackOptionLabels } from '@/hooks/useFeedbackOptionLabels';
 import JobReviewsCard from '@/components/JobReviewsCard';
+import ClientProfileCard from '@/components/ClientProfileCard';
 import JobOffersSection from '@/components/JobOffersSection';
 import { resolveJobStatus } from '@/lib/jobStatus';
 import { jobTaskWindows } from '@/lib/bidTimes';
@@ -150,6 +153,8 @@ import {
   stripScheduleBlock,
 } from '@/lib/timeSlots';
 import type { Bid, BidProvider } from '@/types';
+import { isMockPaymentJobId } from '@/features/payments/constants/paymentRules';
+import PaymentJobDetailsScreen from '@/features/payments/screens/PaymentJobDetailsScreen';
 
 type SortMode = 'recommended' | 'lowPrice' | 'highRating' | 'distance' | 'badge';
 
@@ -171,7 +176,22 @@ function chunkPairs<T>(items: readonly T[]): T[][] {
   return rows;
 }
 
-export default function BiddingDashboardScreen() {
+/**
+ * Route entry for /job/[id].
+ *
+ * The payment demo job (`/job/pay-demo`) is SHORT LISTED and renders the payment
+ * job-details screen (live countdown + "Complete payment"). Every other id —
+ * every real server job and the mock catalogue — keeps the bidding dashboard
+ * below untouched, so the payment feature cannot alter the live job flow.
+ */
+export default function JobDetailsRoute() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const jobId = Array.isArray(id) ? id[0] : id;
+  if (isMockPaymentJobId(jobId)) return <PaymentJobDetailsScreen jobId={jobId as string} />;
+  return <BiddingDashboardScreen />;
+}
+
+function BiddingDashboardScreen() {
   // `providerId` is optional and only ever comes from the offers/bids list the
   // client picked a provider on (see the Assign Provider block below).
   const { id, providerId: providerIdParam } = useLocalSearchParams<{
@@ -1122,6 +1142,21 @@ export default function BiddingDashboardScreen() {
     }, [])
   );
 
+  /**
+   * Item 3 — the Android hardware / gesture back follows the SAME rule as the
+   * white button: go back when there is history, otherwise open the Jobs tab.
+   * Without this, a job opened from a notification or straight after publish
+   * (router.replace) left both back paths doing nothing.
+   */
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (resolveBackAction(router.canGoBack()) === 'back') router.back();
+      else router.replace('/(tabs)/jobs' as any);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [router]);
+
   if (isServer) {
     // FIX (Job Details header): the plain white app bar was weak, so the top
     // of the screen is now a hero — the approved hero surface (c.heroCard:
@@ -1779,6 +1814,13 @@ export default function BiddingDashboardScreen() {
               </View>
             ))}
           </View>
+
+          {/* Item 12 — the client's public card, ONLY for a pilot, and ONLY when
+              GET /jobs/{id}/client-profile really answered (the component itself
+              renders nothing on 404/403). */}
+          {perms.isProviderViewer ? (
+            <ClientProfileCard jobId={serverJob.id ?? null} style={{ marginTop: 14 }} />
+          ) : null}
 
           {/* DRAFT-only: publishing a job that is already out there makes no
               sense, and the endpoint is only for turning a draft into a live,

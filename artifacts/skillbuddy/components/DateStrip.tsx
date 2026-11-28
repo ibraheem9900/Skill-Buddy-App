@@ -4,6 +4,7 @@ import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { agendaWindow, dayKey, monthSpanLabel } from '@/lib/postWizard';
+import { toggleDaySelection } from '@/lib/bossFeedback';
 
 /**
  * The inline seven-day strip on the Date & Time step.
@@ -28,6 +29,10 @@ export default function DateStrip({
   disabled,
   status,
   count,
+  maxSelectable,
+  onSelectionChange,
+  showCount = true,
+  showStatusDot = true,
 }: {
   selected: Date[];
   /** `YYYY-MM-DD` of the day whose time grid is shown, or null. */
@@ -43,6 +48,25 @@ export default function DateStrip({
   status: (day: Date) => 'timed' | 'untimed' | null;
   /** Number of time windows on that day; a small badge appears above 1. */
   count?: (day: Date) => number;
+  /**
+   * P2 — ONE shared strip for both booking types. 7 (default) = the multi-day
+   * behaviour (toggle, up to seven days); 1 = the single-day behaviour (the
+   * tapped day replaces the choice).
+   */
+  maxSelectable?: number;
+  /**
+   * When provided, the strip owns the selection maths (lib/bossFeedback
+   * .toggleDaySelection) and reports the whole new selection — that is how the
+   * single-day step reuses this component instead of copy-pasting it.
+   */
+  onSelectionChange?: (days: Date[]) => void;
+  /** Show the small "how many windows" badge on a day (multi-day only). */
+  showCount?: boolean;
+  /**
+   * Show the "needs a time" marker. In single-select mode ONLY the selected day
+   * may carry it (boss's item 6), so unselected days never look incomplete.
+   */
+  showStatusDot?: boolean;
 }) {
   const { colors: c } = useTheme();
   const { t } = useLanguage();
@@ -71,12 +95,26 @@ export default function DateStrip({
           const off = disabled(day) && !isSelected;
           const dayStatus = status(day);
           const dayCount = count ? count(day) : 0;
+          // Single-select: only the chosen day may show the "needs a time" dot.
+          const showMarker =
+            showStatusDot && dayStatus !== null && ((maxSelectable ?? 7) > 1 || isSelected);
           const weekday = weekdays[(day.getDay() + 6) % 7] ?? '';
           return (
             <TouchableOpacity
               key={key}
               style={styles.col}
-              onPress={() => onToggle(day)}
+              onPress={() => {
+                if (!onSelectionChange) {
+                  onToggle(day);
+                  return;
+                }
+                const nextKeys = toggleDaySelection(
+                  selected.map((picked) => dayKey(picked)),
+                  key,
+                  maxSelectable ?? 7
+                );
+                onSelectionChange(days.filter((entry) => nextKeys.includes(dayKey(entry))));
+              }}
               disabled={off}
               accessibilityRole="button"
               accessibilityState={{ selected: isSelected, disabled: off }}
@@ -115,7 +153,7 @@ export default function DateStrip({
                 >
                   {day.getDate()}
                 </Text>
-                {dayCount > 1 ? (
+                {showCount && dayCount > 1 ? (
                   <View
                     style={[
                       styles.countBadge,
@@ -131,12 +169,12 @@ export default function DateStrip({
                 ) : null}
               </View>
               <View style={styles.markerSlot}>
-                {dayStatus === 'timed' ? (
+                {showMarker && dayStatus === 'timed' ? (
                   <View
                     style={[styles.marker, { backgroundColor: isSelected ? c.primary : c.success }]}
                     accessibilityLabel={t('post_day_time_set')}
                   />
-                ) : dayStatus === 'untimed' ? (
+                ) : showMarker && dayStatus === 'untimed' ? (
                   <View
                     style={[styles.markerEmpty, { borderColor: c.destructive }]}
                     accessibilityLabel={t('post_day_need_time')}

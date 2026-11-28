@@ -18,6 +18,13 @@ export interface ClientProfileResponse {
   preferred_language: string;
   total_bookings: number;
   total_completed_jobs: number;
+  /**
+   * P3-C: every job the client posted, drafts and deleted excluded. Optional
+   * because the CURRENT live backend does not return it yet (see
+   * docs/backend-patches/boss-feedback.md); the profile falls back to
+   * total_completed_jobs until Zeyshan deploys the branch.
+   */
+  total_jobs?: number;
   total_cancelled_jobs: number;
   total_active_jobs: number;
   total_reviews: number;
@@ -218,12 +225,29 @@ export interface ClientDashboardSummary {
  * never used to pre-fill/overwrite the editable provider-profile cache —
  * that is GET /providers/profile (ProviderProfile above).
  */
+/**
+ * P3-C: the provider's net payout for the CURRENT calendar month, computed by
+ * the backend in Europe/Tallinn. Optional because the CURRENT live backend does
+ * not return it yet; the profile shows €0 until the branch is deployed.
+ */
+export interface ProviderMonthlyIncome {
+  /** Integer CENTS of EUR — never a float on the wire. */
+  monthly_income_cents: number;
+  currency: string;
+  /** `YYYY-MM` the amount covers. */
+  month: string;
+}
+
 export interface ProviderDashboardSummary {
   user_id: number;
   total_jobs_completed: number;
   total_jobs_inprogress: number;
   is_available: boolean;
   is_active: boolean;
+  /** P3-C — absent on the live backend until the backend branch is deployed. */
+  monthly_income_cents?: number;
+  monthly_income_currency?: string;
+  monthly_income_month?: string;
 }
 
 /** GET /api/v1/providers/profile response (raw API shape). */
@@ -298,6 +322,9 @@ export interface ProviderSkillCreatePayload {
  */
 export interface ProviderSkillUpdatePayload {
   is_active?: boolean;
+  /** LIVE enum PRIMARY | SECONDARY — what the pilot's primary skill is. */
+  skill_type?: 'PRIMARY' | 'SECONDARY';
+  years_of_experience?: number;
 }
 
 export interface User {
@@ -800,6 +827,8 @@ export type JobApiStatus =
   | 'DECLINED_BY_CLIENT'
   | 'PAUSED_BY_CLIENT'
   | 'PAUSED_BY_PROVIDER'
+  | 'DISPUTED_BY_CLIENT'
+  | 'DISPUTED_BY_PROVIDER'
   | 'BLOCKED'
   | 'COMPLETED'
   /** Final, reviewed state — the one POST /jobs/{id}/reviews accepts. */
@@ -822,6 +851,28 @@ export interface JobMilestoneCreate {
   time_slots: string[];
   /** number | numeric string | null on the wire; this app always sends a number. */
   expected_hours?: number | string | null;
+  /**
+   * The client's optional note for this day. Read on JobMilestoneResponse today;
+   * sendable only once the backend patch adds it to Create/Update (see
+   * docs/api-audit-bids.md, gap D1). Normalise it with lib/dayApi.normalizeDayNote.
+   */
+  note?: string | null;
+}
+
+/**
+ * PATCH /api/v1/jobs/{job_id}/milestones/{milestone_id} body — the Edit Day
+ * endpoint (schema JobMilestoneUpdate). Every field is OPTIONAL: undefined means
+ * "leave unchanged", null where the schema allows null. `note` is the field the
+ * audit found missing from the schema and added by docs/backend-patches.
+ */
+export interface UpdateJobMilestoneRequest {
+  /** Local `YYYY-MM-DD`. */
+  date?: string | null;
+  /** Replacement slot codes for this day (the whole set, not a delta). */
+  time_slots?: string[] | null;
+  expected_hours?: number | string | null;
+  /** Nullable, max 500 characters, plain text with newlines kept. */
+  note?: string | null;
 }
 
 /**
@@ -1095,6 +1146,40 @@ export interface JobAssignProviderRequest {
 export interface JobCancelRequest {
   reason: string;
   notes?: string | null;
+  /** Set when the client confirmed a quoted cancellation fee. */
+  acknowledge_fee?: boolean;
+}
+
+/** GET /api/v1/jobs/{job_id}/cancellation-quote (live schema). */
+export interface CancellationQuote {
+  charge_type: string;
+  amount: string;
+  held_amount: string;
+  refund_amount: string;
+  manual_refund: boolean;
+  amount_due: string;
+  requires_acknowledgement: boolean;
+}
+
+/** One plan of GET /api/v1/jobs/{job_id}/payment-options. */
+export interface PaymentOption {
+  method: 'PAY_NOW' | 'PAY_LATER' | 'INSTALLMENTS' | 'CREDIT_POINTS';
+  available: boolean;
+  message?: string | null;
+  due_days?: number | null;
+  number_of_installments?: number | null;
+  amount_per_installment?: string | null;
+  required_points?: number | null;
+  client_balance?: number | null;
+}
+
+/** GET /api/v1/jobs/{job_id}/payment-options (live schema). */
+export interface PaymentOptionsResponse {
+  invoice_id: number;
+  job_id: number;
+  amount: string;
+  currency: string;
+  options: PaymentOption[];
 }
 
 /**
@@ -1180,7 +1265,10 @@ export interface ListJobsParams {
  * the wire (live schema) — parse before display, never render raw.
  */
 export type CreditTransactionType = 'EARNED' | 'REDEEMED' | 'REFUND' | 'ADJUSTMENT';
-export type ProviderWalletTransactionType = 'ESCROW_RELEASE' | 'ADJUSTMENT';
+export type ProviderWalletTransactionType =
+  | 'ESCROW_RELEASE'
+  | 'CANCELLATION_COMPENSATION'
+  | 'ADJUSTMENT';
 
 export interface CreditWalletResponse {
   id: number;
@@ -1208,6 +1296,8 @@ export interface ProviderWalletResponse {
   id: number;
   provider_id: number;
   balance: string;
+  available_balance?: string | null;
+  held_balance?: string | null;
 }
 
 export interface ProviderWalletTransactionResponse {
@@ -1320,10 +1410,21 @@ export interface BidResponse {
   star_rating_score: number;
   badge_tier_score: number;
   credibility_score: number;
-  acceptance_rate_score: number;
-  response_time_score: number;
+  /**
+   * NOT sent by the live schema (BidResponse has no acceptance_rate_score or
+   * response_time_score — verified 2026-11-24). Optional so the type stops
+   * promising a field that never arrives; nothing displays them.
+   */
+  acceptance_rate_score?: number;
+  response_time_score?: number;
   total_score: number;
   is_recommended?: boolean;
+  /** true when the client short-listed this bid (the API's "favourites"). */
+  is_favourite?: boolean;
+  favourited_at?: string | null;
+  /** Set when the bidding window closed without an acceptance. */
+  expired_at?: string | null;
+  expiry_reason?: string | null;
   accepted_at?: string | null;
   rejected_at?: string | null;
   rejection_reason?: string | null;
@@ -1451,4 +1552,30 @@ export interface JobBidsResponse {
   other_offers: BidResponse[];
   /** Server-side total (may exceed the visible arrays). */
   total_bids: number;
+  /**
+   * The client's shortlist. Optional because it arrived after the app was built
+   * (live schema declares it with a default of []); those bids ALSO still appear
+   * in recommended/other_offers, so a screen must not render this twice.
+   */
+  favourites?: BidResponse[];
+}
+
+/**
+ * The bidding-window block the client's Bids screen needs, so the countdown and
+ * the restart counter never depend on the phone clock or on a second request.
+ *
+ * NOT RETURNED BY THE LIVE API YET (2026-11-24): the fields exist today only as
+ * JobResponse.bidding_started_at / bidding_ends_at / timer_restart_count /
+ * remaining_bidding_seconds, and there is no `server_time` anywhere. This shape
+ * is the contract the backend patch adds to JobBidsResponse.
+ */
+export interface BiddingInfo {
+  /** ISO 8601 instant with an offset, or null when bidding has not started. */
+  closes_at: string | null;
+  /** The SERVER's clock at response time — the countdown's anchor. */
+  server_time: string;
+  /** How many times the client has already restarted the window. */
+  restarts_used: number;
+  /** The product's cap (3). */
+  restarts_max: number;
 }

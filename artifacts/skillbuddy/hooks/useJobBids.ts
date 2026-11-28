@@ -14,6 +14,8 @@ import {
 } from '@/lib/jobBidsLive';
 import { classifyJobActionFailure } from '@/lib/jobAction';
 import { allBids, filterClientVisibleBids, totalBidCount } from '@/lib/bid';
+import { USE_REAL_BIDS_API, groupBids } from '@/lib/bidsAdapter';
+import { DEMO_BIDS } from '@/lib/bidsDemo';
 import type { RealtimeEvent } from '@/lib/realtimeEvents';
 import type { BidResponse, JobBidsResponse } from '@/types';
 
@@ -178,7 +180,11 @@ export function useJobBids(
       if (mode === 'refresh') setRefreshing(true);
       else if (!hasData.current) setStatus('loading');
       try {
-        const { data } = await authApi.listJobBids(jobId);
+        // Feature flag: when FALSE the screen runs on the local demo offers
+        // instead of the live endpoint (default TRUE — see lib/bidsAdapter).
+        const data = USE_REAL_BIDS_API
+          ? (await authApi.listJobBids(jobId)).data
+          : { ...DEMO_BIDS, job_id: jobId };
         // A newer load (or a job change) happened while this one was in flight:
         // its answer is older than what is on screen, so it is dropped.
         if (!requests.current.isCurrent(requestId)) return;
@@ -355,6 +361,19 @@ export function useJobBids(
     () => filterClientVisibleBids(response?.other_offers ?? []),
     [response]
   );
+  /**
+   * The shortlist, de-duplicated against the two groups above (the schema says
+   * a favourite also appears in recommended/other_offers).
+   */
+  const favourites = useMemo(() => {
+    const shown = new Set<number>([
+      ...(response?.recommended ?? []).map((bid) => bid.id),
+      ...(response?.other_offers ?? []).map((bid) => bid.id),
+    ]);
+    return filterClientVisibleBids(groupBids(response).favouritesOnly).filter(
+      (bid) => !shown.has(bid.id)
+    );
+  }, [response]);
   const all = useMemo(() => filterClientVisibleBids(allBids(response)), [response]);
   const total = useMemo(() => totalBidCount(response), [response]);
 
@@ -364,6 +383,7 @@ export function useJobBids(
     serverMessage,
     recommended,
     otherOffers,
+    favourites,
     all,
     total,
     refreshing,

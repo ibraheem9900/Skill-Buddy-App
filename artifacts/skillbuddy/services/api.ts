@@ -4,6 +4,7 @@ import { buildListJobsQuery } from '@/lib/jobList';
 import { buildMyBidsQuery } from '@/lib/myBids';
 import { recordServerDate } from '@/lib/serverClock';
 import { isValidBidId } from '@/lib/bid';
+import { isValidApiId } from '@/lib/dayApi';
 import { isValidJobId } from '@/lib/jobPublish';
 import {
   CATEGORY_GALLERY_PATH,
@@ -16,7 +17,7 @@ import {
 import { MY_MEDIA_PATH } from '@/lib/myMedia';
 import { MEDIA_ITEM_PATH, type MediaUpdatePatch } from '@/lib/mediaEdit';
 import type { NearbyJob } from '@/lib/nearbyJobs';
-import type { ProviderProfile, ProviderSkill, ProviderSkillCreatePayload, ProviderSkillUpdatePayload, ProviderDashboardSummary, ProviderStatusResponse, AddressResponse, AddressCreatePayload, AddressUpdatePayload, AddressCountryResponse, AddressRegionResponse, CategoryResponse, CategoryDetailResponse, ServiceListItem, ServiceDetailResponse, ServiceMediaItem, ServiceInclusionOption, CreateJobRequest, UpdateJobRequest, JobAddressCreate, JobAddressUpdate, JobAddressResponse, JobActionResponse, JobAssignProviderRequest, JobCancelRequest, JobDetailsRequest, JobResponse, JobListItem, ListJobsParams, ClientProfileResponse, ClientDashboardSummary, ClientBookingsResponse, FavoriteListResponse, FavoriteResponse, FavoriteItemResponse, CertificationListResponse, CertificationUploadResponse, CertificationResponse, CreditWalletDetailResponse, ProviderWalletDetailResponse, BidResponse, BidCreateRequest, JobBidsResponse, BidUpdateRequest, BidRejectRequest, ListMyBidsParams,
+import type { ProviderProfile, ProviderSkill, ProviderSkillCreatePayload, ProviderSkillUpdatePayload, ProviderDashboardSummary, ProviderStatusResponse, AddressResponse, AddressCreatePayload, AddressUpdatePayload, AddressCountryResponse, AddressRegionResponse, CategoryResponse, CategoryDetailResponse, ServiceListItem, ServiceDetailResponse, ServiceMediaItem, ServiceInclusionOption, CreateJobRequest, UpdateJobRequest, JobAddressCreate, JobAddressUpdate, JobAddressResponse, JobActionResponse, JobAssignProviderRequest, JobCancelRequest, CancellationQuote, PaymentOptionsResponse, JobDetailsRequest, JobResponse, JobListItem, ListJobsParams, ClientProfileResponse, ClientDashboardSummary, ClientBookingsResponse, FavoriteListResponse, FavoriteResponse, FavoriteItemResponse, CertificationListResponse, CertificationUploadResponse, CertificationResponse, CreditWalletDetailResponse, ProviderWalletDetailResponse, BidResponse, BidCreateRequest, JobBidsResponse, BidUpdateRequest, BidRejectRequest, ListMyBidsParams, JobMilestoneResponse, JobMilestoneCreate, UpdateJobMilestoneRequest,
   CategoryMediaGroup,
   MediaItem,
   PublicMediaPage,
@@ -277,6 +278,114 @@ export const authApi = {
       timeout: 120000,
     });
   },
+
+  /* ── Part 1 additions (require the `feature/missing-components-part1` backend branch) ──
+   * Every caller treats a failure as "feature not available yet": no crash, no
+   * dead button, no invented data. */
+
+  /** GET /api/v1/users/verification-status?role=… — per-role KYC state. */
+  getVerificationStatus: (role: 'CLIENT' | 'PROVIDER') =>
+    api.get<{
+      status?: string | null;
+      reason?: string | null;
+      reupload?: string[] | null;
+      documents?: { type: string; status?: string | null }[] | null;
+    }>('/api/v1/users/verification-status', { params: { role } }),
+
+  /** POST /api/v1/users/kyc-consent — timestamp + policy version for ID/face capture. */
+  recordKycConsent: (payload: {
+    scope: 'residence_permit' | 'face_video';
+    policy_version: string;
+    accepted: boolean;
+  }) => api.post<{ message?: string; accepted_at?: string }>('/api/v1/users/kyc-consent', payload),
+
+  /** POST /api/v1/users/consent — signup Terms + Privacy acceptance. */
+  recordSignupConsent: (payload: {
+    terms_version: string;
+    privacy_version: string;
+    accepted: boolean;
+  }) => api.post<{ message?: string; accepted_at?: string }>('/api/v1/users/consent', payload),
+
+  /**
+   * POST /api/v1/users/documents (multipart) — ONE side of the residence permit
+   * plus `document_type` and `captured_via=live_camera`. The live API only has
+   * /users/residence-permits (both sides at once, no capture metadata), so this
+   * endpoint is part of the patch; until it ships the screen falls back to the
+   * existing both-sides call. Server: JPEG/PNG only, ≤5 MB, private storage.
+   */
+  uploadKycDocument: (
+    file: { uri: string; name: string; mimeType: string },
+    documentType: string,
+    capturedVia: string
+  ) => {
+    const formData = new FormData();
+    formData.append('file', { uri: file.uri, name: file.name, type: file.mimeType } as unknown as Blob);
+    formData.append('document_type', documentType);
+    formData.append('captured_via', capturedVia);
+    return api.post<{ message?: string; url?: string | null; status?: string }>('/api/v1/users/documents', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 60000,
+    });
+  },
+
+  /** Provider payout account — masked output only. */
+  getPayoutAccount: () =>
+    api.get<{ account_holder?: string | null; iban_masked?: string | null; updated_at?: string | null }>(
+      '/api/v1/providers/payout-account'
+    ),
+  savePayoutAccount: (payload: { account_holder: string; iban: string }) =>
+    api.put<{ account_holder?: string; iban_masked?: string; updated_at?: string }>(
+      '/api/v1/providers/payout-account',
+      payload
+    ),
+  deletePayoutAccount: () => api.delete<{ message?: string }>('/api/v1/providers/payout-account'),
+
+  /** Support ticket (stored server-side; email only if the backend has a mailer). */
+  createSupportTicket: (payload: {
+    topic: string;
+    message: string;
+    role: 'CLIENT' | 'PROVIDER';
+    name: string;
+    email: string;
+    app_version: string;
+  }) =>
+    api.post<{ ticket_id?: string; id?: string | number; status?: string; created_at?: string }>(
+      '/api/v1/support/tickets',
+      payload
+    ),
+  uploadSupportScreenshot: (file: { uri: string; name: string; mimeType: string }) => {
+    const formData = new FormData();
+    formData.append('file', { uri: file.uri, name: file.name, type: file.mimeType } as unknown as Blob);
+    return api.post<{ url?: string; attachment_id?: string }>('/api/v1/support/attachments', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 60000,
+    });
+  },
+
+  /** Client public profile for a provider who can see the job (public-safe fields). */
+  getJobClientProfile: (jobId: number) =>
+    api.get<{
+      client_id?: number;
+      first_name?: string | null;
+      last_initial?: string | null;
+      avatar_url?: string | null;
+      member_since?: string | null;
+      rating?: number | null;
+      total_reviews?: number | null;
+      total_jobs?: number | null;
+      credibility_score?: number | null;
+    }>(`/api/v1/jobs/${jobId}/client-profile`),
+  getClientReviewsPage: (clientId: number, page: number, pageSize = 10) =>
+    api.get<{ items?: unknown[]; total?: number; page?: number; page_size?: number }>(
+      `/api/v1/clients/${clientId}/reviews`,
+      { params: { page, page_size: pageSize } }
+    ),
+
+  /** Aggregated cross-tab reminders (appointments + payments). Optional. */
+  getReminders: () =>
+    api.get<{ items?: { type: string; id: string; job_id?: number; due_at?: string; title?: string }[] }>(
+      '/api/v1/me/reminders'
+    ),
   /**
    * GET /api/v1/providers/profile — the authenticated user's provider
    * profile (stats, rating, availability, current_status). Only 200 is
@@ -1225,6 +1334,114 @@ export const authApi = {
    * window and no bid row exists anywhere). The item shape is the same
    * BidResponse the other bid endpoints return and is read from the live schema.
    */
+  /**
+   * POST /api/v1/jobs/{job_id}/bids/{bid_id}/withdraw — "Withdraw Bid": the
+   * PROVIDER pulls their own PENDING bid. The live schema declares NO
+   * requestBody, and 200 is the full BidResponse (status WITHDRAWN).
+   */
+  withdrawBid: (jobId: number, bidId: number) => {
+    if (!isValidJobId(jobId)) {
+      return Promise.reject(new Error(`withdrawBid: invalid job id ${String(jobId)}`));
+    }
+    if (!isValidBidId(bidId)) {
+      return Promise.reject(new Error(`withdrawBid: invalid bid id ${String(bidId)}`));
+    }
+    return api.post<BidResponse>(`/api/v1/jobs/${jobId}/bids/${bidId}/withdraw`);
+  },
+
+  /**
+   * POST /api/v1/jobs/{job_id}/bids/{bid_id}/favourite — "Favourite Bid": the
+   * CLIENT short-lists a pending bid (the app's "Short Listed" state). No body;
+   * 200 → the full BidResponse with is_favourite = true.
+   */
+  favouriteBid: (jobId: number, bidId: number) => {
+    if (!isValidJobId(jobId)) {
+      return Promise.reject(new Error(`favouriteBid: invalid job id ${String(jobId)}`));
+    }
+    if (!isValidBidId(bidId)) {
+      return Promise.reject(new Error(`favouriteBid: invalid bid id ${String(bidId)}`));
+    }
+    return api.post<BidResponse>(`/api/v1/jobs/${jobId}/bids/${bidId}/favourite`);
+  },
+
+  /**
+   * DELETE /api/v1/jobs/{job_id}/bids/{bid_id}/favourite — removes the bid from
+   * the client's shortlist. 200 → the full BidResponse with is_favourite = false.
+   */
+  unfavouriteBid: (jobId: number, bidId: number) => {
+    if (!isValidJobId(jobId)) {
+      return Promise.reject(new Error(`unfavouriteBid: invalid job id ${String(jobId)}`));
+    }
+    if (!isValidBidId(bidId)) {
+      return Promise.reject(new Error(`unfavouriteBid: invalid bid id ${String(bidId)}`));
+    }
+    return api.delete<BidResponse>(`/api/v1/jobs/${jobId}/bids/${bidId}/favourite`);
+  },
+
+  /* ── Job DAYS (the API's milestones) ──────────────────────────────────────
+   *
+   * The app calls each unit of a multi-day job a "Day"; the backend stores the
+   * same thing as a JobMilestone (sequence = day number). These four wrappers
+   * are the Edit-Day surface the audit found: GET list, PATCH partial, PUT full
+   * replace, DELETE one (the last day cannot be removed — the backend keeps at
+   * least one). None of them is called by a screen yet.
+   */
+
+  /** GET /api/v1/jobs/{job_id}/milestones — every day, in the server's order. */
+  listJobMilestones: (jobId: number) => {
+    if (!isValidJobId(jobId)) {
+      return Promise.reject(new Error(`listJobMilestones: invalid job id ${String(jobId)}`));
+    }
+    return api.get<JobMilestoneResponse[]>(`/api/v1/jobs/${jobId}/milestones`);
+  },
+
+  /**
+   * PATCH /api/v1/jobs/{job_id}/milestones/{milestone_id} — change only the
+   * fields sent (date / time_slots / expected_hours, plus `note` once the backend
+   * patch lands). Build the body with lib/dayApi.buildDayUpdate.
+   */
+  updateJobMilestone: (
+    jobId: number,
+    milestoneId: number,
+    body: UpdateJobMilestoneRequest
+  ) => {
+    if (!isValidJobId(jobId)) {
+      return Promise.reject(new Error(`updateJobMilestone: invalid job id ${String(jobId)}`));
+    }
+    if (!isValidApiId(milestoneId)) {
+      return Promise.reject(new Error(`updateJobMilestone: invalid day id ${String(milestoneId)}`));
+    }
+    return api.patch<JobMilestoneResponse>(`/api/v1/jobs/${jobId}/milestones/${milestoneId}`, body);
+  },
+
+  /**
+   * PUT /api/v1/jobs/{job_id}/milestones/{milestone_id} — full replace: the body
+   * is a complete JobMilestoneCreate (date + time_slots required).
+   */
+  replaceJobMilestone: (jobId: number, milestoneId: number, body: JobMilestoneCreate) => {
+    if (!isValidJobId(jobId)) {
+      return Promise.reject(new Error(`replaceJobMilestone: invalid job id ${String(jobId)}`));
+    }
+    if (!isValidApiId(milestoneId)) {
+      return Promise.reject(new Error(`replaceJobMilestone: invalid day id ${String(milestoneId)}`));
+    }
+    return api.put<JobMilestoneResponse>(`/api/v1/jobs/${jobId}/milestones/${milestoneId}`, body);
+  },
+
+  /**
+   * DELETE /api/v1/jobs/{job_id}/milestones/{milestone_id} — removes one day.
+   * 204 has no body. The backend refuses to remove the last remaining day.
+   */
+  deleteJobMilestone: (jobId: number, milestoneId: number) => {
+    if (!isValidJobId(jobId)) {
+      return Promise.reject(new Error(`deleteJobMilestone: invalid job id ${String(jobId)}`));
+    }
+    if (!isValidApiId(milestoneId)) {
+      return Promise.reject(new Error(`deleteJobMilestone: invalid day id ${String(milestoneId)}`));
+    }
+    return api.delete<void>(`/api/v1/jobs/${jobId}/milestones/${milestoneId}`);
+  },
+
   listMyBids: (params: ListMyBidsParams = {}) => {
     return api.get<BidResponse[]>(`/api/v1/bids/mine${buildMyBidsQuery(params)}`);
   },
@@ -1519,6 +1736,37 @@ export const authApi = {
    * cancellation_fee_charged, cancelled_at and every derived flag), so the caller
    * replaces its cached job with it rather than mutating anything locally.
    */
+  /**
+   * GET /api/v1/jobs/{job_id}/cancellation-quote — what cancelling NOW costs.
+   *
+   * Live OpenAPI: charge_type NONE | CANCELLATION_FEE | AFTER_START_PENALTY,
+   * decimal-string amounts (amount, held_amount, refund_amount, amount_due),
+   * manual_refund and requires_acknowledgement. The client shows this amount and
+   * then calls /cancel with acknowledge_fee=true. The backend decides the charge;
+   * the app never recomputes it.
+   */
+  getCancellationQuote: (jobId: number) => {
+    if (!isValidJobId(jobId)) {
+      return Promise.reject(new Error(`getCancellationQuote: invalid job id ${String(jobId)}`));
+    }
+    return api.get<CancellationQuote>(`/api/v1/jobs/${jobId}/cancellation-quote`);
+  },
+
+  /**
+   * GET /api/v1/jobs/{job_id}/payment-options — the client's real plans.
+   *
+   * Per option: method (PAY_NOW | PAY_LATER | INSTALLMENTS | CREDIT_POINTS),
+   * available, message (the backend's ineligibility reason), due_days,
+   * number_of_installments, amount_per_installment (decimal string).
+   * ELIGIBILITY IS THE BACKEND'S: thresholds are never assumed in the app.
+   */
+  getPaymentOptions: (jobId: number) => {
+    if (!isValidJobId(jobId)) {
+      return Promise.reject(new Error(`getPaymentOptions: invalid job id ${String(jobId)}`));
+    }
+    return api.get<PaymentOptionsResponse>(`/api/v1/jobs/${jobId}/payment-options`);
+  },
+
   cancelJob: (jobId: number, payload: JobCancelRequest) => {
     if (!isValidJobId(jobId)) {
       return Promise.reject(new Error(`cancelJob: invalid job id ${String(jobId)}`));

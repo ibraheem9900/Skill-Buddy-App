@@ -17,7 +17,14 @@ import type { CategoryResponse } from '@/types';
  * tap-to-retry (or a glyph when there is no URL) when it fails. DESCRIPTION is
  * consumed via the accessibility label; the name is the server's own string.
  */
-export default function ServerCategoryTile({ category }: { category: CategoryResponse }) {
+export default function ServerCategoryTile({
+  category,
+  onPress,
+}: {
+  category: CategoryResponse;
+  /** Override the destination (the Pilot's Home opens the jobs feed). */
+  onPress?: () => void;
+}) {
   const router = useRouter();
   const { colors: c } = useTheme();
   const { tCat } = useLanguage();
@@ -29,7 +36,7 @@ export default function ServerCategoryTile({ category }: { category: CategoryRes
     <TouchableOpacity
       style={styles.tile}
       activeOpacity={0.85}
-      onPress={() => router.push(`/category/${category.id}` as any)}
+      onPress={onPress ?? (() => router.push(`/category/${category.id}` as any))}
       accessibilityLabel={category.description ? `${label}. ${category.description}` : label}
     >
       <View style={[styles.tileCircle, { backgroundColor: c.muted }]}>

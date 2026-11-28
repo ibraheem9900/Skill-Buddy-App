@@ -120,6 +120,21 @@ export default function SettingsScreen() {
           ))}
         </View>
 
+        {/* Payment methods — the same mock service as the payment flow. */}
+        <Text style={[styles.sectionTitle, { color: c.mutedForeground }]}>
+          {t('settings_payment')}
+        </Text>
+        <TouchableOpacity
+          style={[styles.card, styles.row, { backgroundColor: c.card, borderColor: c.border }]}
+          onPress={() => router.push('/payment/saved-cards' as any)}
+        >
+          <View style={styles.paymentRow}>
+            <Feather name="credit-card" size={16} color={c.primary} />
+            <Text style={[styles.rowLabel, { color: c.text }]}>{t('pay_cards_title')}</Text>
+          </View>
+          <Feather name="chevron-right" size={18} color={c.border} />
+        </TouchableOpacity>
+
         <Text style={[styles.sectionTitle, { color: c.mutedForeground }]}>{t('settings_account')}</Text>
         <TouchableOpacity
           style={[styles.card, styles.row, { backgroundColor: c.card, borderColor: c.border, borderBottomWidth: 1, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }]}
@@ -136,6 +151,32 @@ export default function SettingsScreen() {
           <Feather name="chevron-right" size={18} color={c.border} />
         </TouchableOpacity>
 
+        {/* Support & legal — items 15/16/19. Privacy is deliberately the LAST row. */}
+        <Text style={[styles.sectionTitle, { color: c.mutedForeground }]}>{t('settings_support_legal')}</Text>
+        <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+          <TouchableOpacity
+            style={[styles.row, { borderBottomWidth: 1, borderBottomColor: c.border }]}
+            onPress={() => router.push('/profile/about' as any)}
+          >
+            <Text style={[styles.rowLabel, { color: c.text }]}>{t('about_title')}</Text>
+            <Feather name="chevron-right" size={18} color={c.border} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.row, { borderBottomWidth: 1, borderBottomColor: c.border }]}
+            onPress={() => router.push('/profile/contact-support' as any)}
+          >
+            <Text style={[styles.rowLabel, { color: c.text }]}>{t('support_title')}</Text>
+            <Feather name="chevron-right" size={18} color={c.border} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.row}
+            onPress={() => router.push('/profile/legal?type=terms' as any)}
+          >
+            <Text style={[styles.rowLabel, { color: c.text }]}>{t('profile_terms')}</Text>
+            <Feather name="chevron-right" size={18} color={c.border} />
+          </TouchableOpacity>
+        </View>
+
         {/* Danger zone */}
         <Text style={[styles.sectionTitle, { color: c.mutedForeground }]}>{t('da_danger_zone')}</Text>
         <TouchableOpacity
@@ -143,6 +184,15 @@ export default function SettingsScreen() {
           onPress={() => router.push('/profile/deactivate-account' as any)}
         >
           <Text style={[styles.rowLabel, { color: c.destructive }]}>{t('da_title')}</Text>
+          <Feather name="chevron-right" size={18} color={c.border} />
+        </TouchableOpacity>
+
+        {/* VERY BOTTOM of the list, as required. */}
+        <TouchableOpacity
+          style={[styles.card, styles.row, { backgroundColor: c.card, borderColor: c.border, marginTop: 20 }]}
+          onPress={() => router.push('/profile/legal?type=privacy' as any)}
+        >
+          <Text style={[styles.rowLabel, { color: c.text }]}>{t('settings_privacy_policy')}</Text>
           <Feather name="chevron-right" size={18} color={c.border} />
         </TouchableOpacity>
       </ScrollView>
@@ -158,4 +208,5 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 14, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14 },
   rowLabel: { fontFamily: 'Manrope_500Medium', fontSize: 14 },
+  paymentRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

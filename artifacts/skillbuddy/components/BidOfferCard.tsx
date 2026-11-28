@@ -5,11 +5,8 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
-import {
-  formatBidDistanceLocale,
-  formatBidPriceLocale,
-  type BidLocale,
-} from '@/lib/bid';
+import { type BidLocale } from '@/lib/bid';
+import { adaptBid } from '@/lib/bidsAdapter';
 import {
   arrivalsFromBid,
   proposedTimesSummary,
@@ -97,6 +94,8 @@ export default function BidOfferCard({
   const weekdays = useMemo(() => splitTable(t('post_sched_weekdays')), [t]);
 
   const { provider } = bid;
+  /** EVERYTHING shown below comes from the adapter, never from a raw field. */
+  const ui = adaptBid(bid, locale, t('pilot_fallback_name'));
 
   // The only other-party snapshot the API sends is remembered for the profile
   // screen (there is no public provider endpoint to fetch it from again).
@@ -106,9 +105,8 @@ export default function BidOfferCard({
 
   // NEVER the raw email as the title (boss screenshot: "zeeshan@gmail.com").
   const displayName = providerDisplayName(provider.name, t('pilot_fallback_name'));
-  const completedJobs =
-    typeof provider.total_jobs_completed === 'number' ? provider.total_jobs_completed : null;
-  const badgeCount = typeof provider.badge_count === 'number' ? provider.badge_count : null;
+  const completedJobs = ui.jobsCompleted;
+  const badgeCount = ui.badgesCount;
   /**
    * The pilot's chosen arrival(s), parsed out of the stored message by
    * lib/bidTimes — the technical line itself is never displayed. One time is
@@ -150,12 +148,10 @@ export default function BidOfferCard({
           : null,
       };
     });
-  const price = formatBidPriceLocale(bid.offered_price, locale);
-  const distance = formatBidDistanceLocale(bid.distance_km, locale);
-  const rating =
-    typeof provider.star_rating === 'number' ? provider.star_rating.toFixed(1) : null;
-  const photo = provider.profile_photo_url;
-  const showPhoto = !!photo && !photoFailed;
+  const price = ui.priceLabel;
+  const distance = ui.distanceLabel;
+  const rating = ui.ratingLabel;
+  const showPhoto = !!ui.avatarUrl && !photoFailed;
   const accepted = bid.status === 'ACCEPTED';
 
   return (
@@ -191,7 +187,7 @@ export default function BidOfferCard({
         <View style={styles.topRow}>
           {showPhoto ? (
             <Image
-              source={{ uri: photo as string }}
+              source={{ uri: ui.avatarUrl as string }}
               style={styles.avatar}
               contentFit="cover"
               onError={() => setPhotoFailed(true)}
@@ -201,7 +197,7 @@ export default function BidOfferCard({
             // tinted disc when there is no photo (or it fails to load).
             <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: c.muted }]}>
               <Text style={[styles.avatarInitial, { color: c.primary }]}>
-                {initialsFor(provider.name)}
+                {ui.avatarInitial}
               </Text>
             </View>
           )}

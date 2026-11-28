@@ -18,6 +18,8 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import LogoImage from '@/components/LogoImage';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
+import { authApi } from '@/services/api';
+import { PRIVACY_VERSION, TERMS_VERSION } from '@/config/legal';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -128,6 +130,18 @@ export default function SignupScreen() {
         password,
         confirm_password: confirmPassword,
       });
+      // Item 17 — record the acceptance (versions + timestamp) on the backend.
+      // Best-effort: the account already exists, so a failure here must not
+      // block verification (the branch that stores it may not be deployed yet).
+      try {
+        await authApi.recordSignupConsent({
+          terms_version: TERMS_VERSION,
+          privacy_version: PRIVACY_VERSION,
+          accepted: true,
+        });
+      } catch {
+        // no-op: see docs/backend-patches/part1.md
+      }
       // Account created → show the "check your email" confirmation screen.
       router.push('/(auth)/verify-email' as any);
     } catch (err: any) {
@@ -337,22 +351,37 @@ export default function SignupScreen() {
             {renderFieldError('confirmPassword')}
           </View>
 
-          {/* Terms checkbox — client-side gate, NOT sent to the API */}
-          <TouchableOpacity style={styles.termsRow} onPress={() => { setAgreed(!agreed); if (!agreed) setFormError(null); }} activeOpacity={0.7}>
-            <View style={[styles.checkbox, { borderColor: c.border }, agreed && { backgroundColor: c.primary, borderColor: c.primary }]}>
+          {/* Item 17 — required consent; both documents are tappable links and
+              the button stays disabled until it is ticked. */}
+          <View style={styles.termsRow}>
+            <TouchableOpacity
+              onPress={() => { setAgreed(!agreed); if (!agreed) setFormError(null); }}
+              hitSlop={10}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: agreed }}
+              style={[styles.checkbox, { borderColor: agreed ? c.primary : c.border }, agreed && { backgroundColor: c.primary }]}
+            >
               {agreed && <Feather name="check" size={12} color="#FFF" />}
+            </TouchableOpacity>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.termsText, { color: c.text }]}>{t('signup_consent_prefix')}</Text>
+              <View style={styles.termsLinks}>
+                <TouchableOpacity onPress={() => router.push('/profile/legal?type=terms' as any)} hitSlop={8}>
+                  <Text style={[styles.termsLink, { color: c.primary }]}>{t('profile_terms')}</Text>
+                </TouchableOpacity>
+                <Text style={[styles.termsText, { color: c.text }]}>{t('signup_consent_and')}</Text>
+                <TouchableOpacity onPress={() => router.push('/profile/legal?type=privacy' as any)} hitSlop={8}>
+                  <Text style={[styles.termsLink, { color: c.primary }]}>{t('settings_privacy_policy')}</Text>
+                </TouchableOpacity>
+              </View>
             </View>
-            <Text style={[styles.termsText, { color: c.text }]}>
-              {t('onb_signup_agree')}
-              <Text style={{ color: c.primary, fontFamily: 'Manrope_500Medium' }}>{t('onb_signup_terms')}</Text>
-            </Text>
-          </TouchableOpacity>
+          </View>
 
           {/* Primary action button — disabled + spinner while submitting */}
           <TouchableOpacity
-            style={[styles.primaryBtn, { backgroundColor: loading ? c.primaryDark : c.primary }]}
+            style={[styles.primaryBtn, { backgroundColor: loading ? c.primaryDark : c.primary, opacity: !agreed ? 0.55 : 1 }]}
             onPress={handleSignup}
-            disabled={loading}
+            disabled={loading || !agreed}
             activeOpacity={0.85}
           >
             {loading ? (
@@ -445,7 +474,9 @@ const styles = StyleSheet.create({
     width: 20, height: 20, borderRadius: 6, borderWidth: 2,
     alignItems: 'center', justifyContent: 'center', marginTop: 1,
   },
-  termsText: { fontFamily: 'Manrope_400Regular', fontSize: 13, flex: 1, lineHeight: 18 },
+  termsText: { fontFamily: 'Manrope_400Regular', fontSize: 13, lineHeight: 18 },
+  termsLinks: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginTop: 2 },
+  termsLink: { fontFamily: 'Manrope_600SemiBold', fontSize: 13, textDecorationLine: 'underline' },
   primaryBtn: { borderRadius: 28, paddingVertical: 16, alignItems: 'center', minHeight: 52, justifyContent: 'center' },
   primaryBtnText: { fontFamily: 'Manrope_600SemiBold', fontSize: 16, color: '#FFF' },
   divider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 24, marginBottom: 20 },

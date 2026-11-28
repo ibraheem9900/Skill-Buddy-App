@@ -16,12 +16,19 @@ import useClientProfile, { formatAmountSpent } from '@/hooks/useClientProfile';
 import useProviderDashboard from '@/hooks/useProviderDashboard';
 import { usePendingReviews } from '@/hooks/usePendingReviews';
 import useProviderProfile from '@/hooks/useProviderProfile';
-import { useProviderReviews } from '@/hooks/useProviderReviews';
-import { useClientReviews } from '@/hooks/useClientReviews';
-import { formatReviewAverage, providerReviewCountKey, reviewAverageForDisplay } from '@/lib/reviews';
 import { useCreditWallet } from '@/hooks/useWallet';
 import { failureCopyKind, resolveDataViewState } from '@/lib/dataState';
+import {
+  formatCount,
+  formatCreditScore,
+  formatMonthlyIncome,
+  STAT_PLACEHOLDER,
+} from '@/lib/bossFeedback';
 import { withTabPagerPage } from '@/components/tabBar/TabPagerPage';
+import ReputationCard from '@/components/ReputationCard';
+import VerificationStatusChip from '@/components/VerificationStatusChip';
+import SosButton from '@/components/SosButton';
+import useKycStatus from '@/hooks/useKycStatus';
 
 interface MenuItem {
   icon: keyof typeof Feather.glyphMap;
@@ -40,7 +47,7 @@ function ProfileScreen() {
   const router = useRouter();
   const { logout, user } = useAuth();
   const { colors: c, theme, toggleTheme } = useTheme();
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
   const { activeRole, isBothRoles, toggleRole } = useRole();
   const { pickAndUpload, uploading, removePicture, deleting } = useProfilePictureUpload(!!user?.profile_picture);
   // Client activity stats (GET /api/v1/clients/profile) — fetched only while
@@ -54,47 +61,21 @@ function ProfileScreen() {
   // My provider PROFILE id (the id /providers/{id}/reviews expects) comes
   // from the already-cached provider profile — no extra lookup request.
   const myProviderProfile = useProviderProfile();
-  const myReviews = useProviderReviews(
-    activeRole === 'PROVIDER' ? myProviderProfile.profile?.id ?? null : null
-  );
-  // "4.7 · 12 reviews" under the row label — the same summary the screen shows.
-  const myReviewsAverage = formatReviewAverage(
-    reviewAverageForDisplay(myReviews.summary),
-    language
-  );
-  const myReviewsSubtitle = myReviewsAverage
-    ? `${myReviewsAverage} · ${t(
-        providerReviewCountKey(myReviews.summary.review_count, language),
-        { n: myReviews.summary.review_count }
-      )}`
-    : t('fb_prov_no_reviews');
-  // Same for the CLIENT side: the client PROFILE id from GET /clients/profile
-  // (the id /clients/{id}/reviews expects — measured live).
-  const myClientReviews = useClientReviews(
-    activeRole === 'CLIENT' ? clientStats.profile?.id ?? null : null
-  );
-  const myClientReviewsAverage = formatReviewAverage(
-    reviewAverageForDisplay(myClientReviews.summary),
-    language
-  );
-  const myClientReviewsSubtitle = myClientReviewsAverage
-    ? `${myClientReviewsAverage} · ${t(
-        providerReviewCountKey(myClientReviews.summary.review_count, language),
-        { n: myClientReviews.summary.review_count }
-      )}`
-    : t('fb_prov_no_reviews');
   // "Reviews to write" — same session-cached read as the Home card, so the
   // badge and the list always agree. Hidden at 0, capped at "9+".
   const pendingReviews = usePendingReviews();
+  // Item 9 — THIS role's verification state (live endpoint until deployed → pending).
+  const kyc = useKycStatus(activeRole, !!user);
   const pendingBadge =
     pendingReviews.count > 0 ? (pendingReviews.count > 9 ? '9+' : String(pendingReviews.count)) : undefined;
 
   React.useEffect(() => {
-    if (activeRole === 'PROVIDER') {
-      void providerStats.load();
-      void myProviderProfile.load();
-    }
-  }, [activeRole, providerStats.load]);
+    // The provider profile is read in BOTH roles: it is the authoritative
+    // "is this user a registered Pilot?" answer behind the role switch and the
+    // Available Jobs guard. A client-only account gets status 'none'.
+    void myProviderProfile.load();
+    if (activeRole === 'PROVIDER') void providerStats.load();
+  }, [activeRole, providerStats.load, myProviderProfile.load]);
   const { activeRole: statsRole } = useRole();
   const statsLoadedFor = useRef<'CLIENT' | 'PROVIDER' | null>(null);
   const TAB_HEIGHT = Platform.OS === 'web' ? 84 : 60;
@@ -184,42 +165,24 @@ function ProfileScreen() {
     }
   };
 
+  /**
+   * P3-B — the CLIENT menu the boss asked for: ONLY Personal Information
+   * (which now hosts the Documents section), Addresses and Credit Points.
+   *
+   * Removed here, with the data and endpoints left untouched: Professional
+   * Info, the separate Documents entry, My Favorites, Hidden Jobs, My Media,
+   * both "My reviews" rows (the list showed it twice) and "Reviews to write".
+   * The screens still exist and still work: they are reachable from the
+   * features that link to them (see docs/boss-feedback-fixes.md for the list of
+   * entry points that were lost).
+   */
   const clientSections: { title: string; items: MenuItem[] }[] = [
     {
       title: t('profile_section_general'),
       items: [
+        // Documents is a SECTION inside Personal Information now.
         { icon: 'user', label: t('profile_personal_info'), route: '/profile/edit' },
-        { icon: 'briefcase', label: t('profile_professional_info'), route: '/profile/professional' },
-        { icon: 'file-text', label: t('profile_documents'), route: '/profile/documents' },
         { icon: 'map-pin', label: t('addr_title'), route: '/profile/addresses' },
-        { icon: 'heart', label: t('cf_title'), route: '/profile/favorites' },
-        // Jobs the client hid from My Jobs (device-local until the backend has
-        // a hide flag): the only place a hidden job can be brought back.
-        { icon: 'eye-off', label: t('hidden_jobs_title'), route: '/profile/hidden-jobs' },
-        // The signed-in user's own uploads (GET /media-gallery/mine). Read-only:
-        // no upload/edit/delete here, the item's visibility is just a chip.
-        { icon: 'image', label: t('my_media_title'), route: '/profile/my-media' },
-        ...(clientStats.profile
-          ? [
-              {
-                icon: 'message-square' as const,
-                label: t('fb_prov_my_reviews'),
-                route: `/client/${clientStats.profile.id}/reviews`,
-                subtitle: myClientReviewsSubtitle,
-              },
-            ]
-          : []),
-        { icon: 'star', label: t('fb_pending_title'), route: '/reviews/pending', badge: pendingBadge },
-        ...(myProviderProfile.profile
-          ? [
-              {
-                icon: 'message-square' as const,
-                label: t('fb_prov_my_reviews'),
-                route: `/provider/${myProviderProfile.profile.id}/reviews`,
-                subtitle: myReviewsSubtitle,
-              },
-            ]
-          : []),
         {
           icon: 'star',
           label: t('profile_credit_points'),
@@ -254,11 +217,12 @@ function ProfileScreen() {
       title: t('profile_section_support'),
       items: [
         { icon: 'message-circle', label: t('profile_support'), route: '/chat/support' },
+        { icon: 'life-buoy', label: t('support_title'), route: '/profile/contact-support' },
         { icon: 'file-text', label: t('profile_my_tickets'), route: '/profile/tickets' },
         { icon: 'shield', label: t('profile_safety'), route: '/profile/safety' },
         { icon: 'book-open', label: t('profile_faqs'), route: '/profile/faqs' },
         { icon: 'edit-3', label: t('profile_blog'), route: '/blog' },
-        { icon: 'info', label: t('profile_about'), route: '/profile/legal?type=about' },
+        { icon: 'info', label: t('profile_about'), route: '/profile/about' },
         { icon: 'file', label: t('profile_privacy'), route: '/profile/legal?type=privacy' },
         { icon: 'shield', label: t('profile_terms'), route: '/profile/legal?type=terms' },
       ],
@@ -271,17 +235,22 @@ function ProfileScreen() {
     },
   ];
 
+  /**
+   * P3-A — the PILOT menu the boss asked for: Personal Information, Professional
+   * Info (WITH Documents + Certifications inside it), Hidden Jobs, Addresses and
+   * Reviews to write. "My Media" is gone from the menu and its route.
+   * The Earnings section below is untouched.
+   */
   const providerSections: { title: string; items: MenuItem[] }[] = [
     {
       title: t('profile_section_general'),
       items: [
         { icon: 'user', label: t('profile_personal_info'), route: '/profile/edit' },
+        // Documents + Certifications are tabs INSIDE Professional Info now.
         { icon: 'award', label: t('profile_professional_info'), route: '/profile/professional' },
-        { icon: 'file-text', label: t('profile_documents'), route: '/profile/documents' },
-        { icon: 'image', label: t('my_media_title'), route: '/profile/my-media' },
+        { icon: 'activity', label: t('perf_title'), route: '/profile/performance' },
         { icon: 'eye-off', label: t('hidden_jobs_title'), route: '/profile/hidden-jobs' },
         { icon: 'map-pin', label: t('addr_title'), route: '/profile/addresses' },
-        { icon: 'shield', label: t('cert_title'), route: '/profile/certifications' },
         { icon: 'star', label: t('fb_pending_title'), route: '/reviews/pending', badge: pendingBadge },
       ],
     },
@@ -289,6 +258,8 @@ function ProfileScreen() {
       title: t('profile_section_earnings'),
       items: [
         { icon: 'dollar-sign', label: t('profile_wallet'), route: '/profile/wallet' },
+        { icon: 'trending-up', label: t('earnings_title'), route: '/profile/earnings' },
+        { icon: 'briefcase', label: t('payout_title'), route: '/profile/payout' },
       ],
     },
     {
@@ -307,10 +278,12 @@ function ProfileScreen() {
       title: t('profile_section_support'),
       items: [
         { icon: 'message-circle', label: t('profile_support'), route: '/chat/support' },
+        { icon: 'life-buoy', label: t('support_title'), route: '/profile/contact-support' },
         { icon: 'file-text', label: t('profile_my_tickets'), route: '/profile/tickets' },
         { icon: 'shield', label: t('profile_safety'), route: '/profile/safety' },
         { icon: 'book-open', label: t('profile_faqs'), route: '/profile/faqs' },
         { icon: 'edit-3', label: t('profile_blog'), route: '/blog' },
+        { icon: 'info', label: t('profile_about'), route: '/profile/about' },
       ],
     },
     {
@@ -322,6 +295,57 @@ function ProfileScreen() {
   ];
 
   const SECTIONS = activeRole === 'CLIENT' ? clientSections : providerSections;
+
+  /**
+   * P3-C — the stats row.
+   *
+   * CLIENT: Total Jobs (every job the client posted; drafts and deleted ones are
+   * the backend's business — it falls back to completed jobs until the deployed
+   * API returns `total_jobs`), Active Jobs, and Credit Score (the SAME wallet
+   * balance as the Credit Points row, 0 when there is none).
+   *
+   * PILOT: Jobs Done, Active Jobs and Monthly Income — the provider's net payout
+   * for the CURRENT calendar month (Europe/Tallinn), which the backend computes
+   * as INTEGER CENTS. It stays €0 until the backend branch is deployed; the
+   * phone never derives a payout itself.
+   */
+  const statsLoading = activeRole === 'CLIENT' && statsState === 'loading';
+  const stats: { label: string; value: string }[] =
+    activeRole === 'CLIENT'
+      ? [
+          {
+            label: t('profile_stat_total_jobs'),
+            value: formatCount(
+              clientStats.profile?.total_jobs ??
+                clientStats.profile?.total_completed_jobs ??
+                null
+            ),
+          },
+          {
+            label: t('profile_stat_active_jobs'),
+            value: formatCount(clientStats.profile?.total_active_jobs ?? null),
+          },
+          {
+            label: t('profile_stat_credit_score'),
+            value: formatCreditScore(
+              creditWallet.status === 'ready' ? creditWallet.balance : null
+            ),
+          },
+        ]
+      : [
+          {
+            label: t('profile_stat_jobs_done'),
+            value: formatCount(providerStats.summary?.total_jobs_completed ?? null),
+          },
+          {
+            label: t('profile_stat_active_jobs'),
+            value: formatCount(providerStats.summary?.total_jobs_inprogress ?? null),
+          },
+          {
+            label: t('profile_stat_monthly_income'),
+            value: formatMonthlyIncome(providerStats.summary?.monthly_income_cents ?? 0),
+          },
+        ];
 
   return (
     <ScrollView
@@ -355,7 +379,16 @@ function ProfileScreen() {
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.roleSwitchOption, activeRole === 'PROVIDER' && styles.roleSwitchActive]}
-              onPress={() => activeRole !== 'PROVIDER' && toggleRole()}
+              onPress={() => {
+                if (activeRole === 'PROVIDER') return;
+                // Not a registered Pilot → open the existing registration entry
+                // instead of a dashboard there is no profile for.
+                if (myProviderProfile.status === 'none') {
+                  router.push('/profile/create-provider' as any);
+                  return;
+                }
+                toggleRole();
+              }}
             >
               <Text style={[styles.roleSwitchText, activeRole === 'PROVIDER' && { color: c.primary }]}>{t('profile_pilot')}</Text>
             </TouchableOpacity>
@@ -388,6 +421,14 @@ function ProfileScreen() {
         <View style={styles.roleBadge}>
           <Text style={styles.roleText}>{activeRole === 'CLIENT' ? t('profile_client') : t('profile_pilot')}</Text>
         </View>
+
+        {/* Item 9 — each role shows ITS OWN status next to the avatar. */}
+        <VerificationStatusChip
+          status={kyc.status}
+          reason={kyc.reason}
+          reupload={kyc.reupload}
+          loading={kyc.loading}
+        />
       </View>
 
       {/* Stats — live client activity stats (GET /api/v1/clients/profile) while
@@ -409,37 +450,10 @@ function ProfileScreen() {
             </TouchableOpacity>
           )}
           <View style={styles.statsRow}>
-          {[
-            activeRole === 'CLIENT' && statsState === 'loading'
-              ? { label: t('profile_stat_jobs_done'), loading: true }
-              : activeRole === 'CLIENT'
-                ? {
-                    label: t('profile_stat_jobs_done'),
-                    value: clientStats.profile?.total_completed_jobs ?? 0,
-                  }
-                : { label: t('profile_stat_jobs_done'), value: providerStats.summary?.total_jobs_completed ?? 0 },
-            activeRole === 'CLIENT' && statsState === 'loading'
-              ? { label: t('profile_stat_active_jobs'), loading: true }
-              : activeRole === 'CLIENT'
-                ? {
-                    label: t('profile_stat_active_jobs'),
-                    value: clientStats.profile?.total_active_jobs ?? 0,
-                  }
-                : { label: t('profile_stat_active_jobs'), value: providerStats.summary?.total_jobs_inprogress ?? 0 },
-            activeRole === 'CLIENT' && statsState === 'loading'
-              ? { label: t('cstat_spent'), loading: true }
-              : activeRole === 'CLIENT'
-                ? {
-                    label: t('cstat_spent'),
-                    value: clientStats.profile
-                      ? formatAmountSpent(clientStats.profile.total_amount_spent)
-                      : '€0',
-                  }
-                : { label: t('profile_stat_credit_pts'), value: user?.credit_points ?? '—' },
-          ].map((stat, i) => (
+          {stats.map((stat, i) => (
             <View key={i} style={[styles.statItem, i < 2 && { borderRightWidth: 1, borderRightColor: c.border }]}>
-              {'loading' in stat && stat.loading ? (
-                <ActivityIndicator size="small" color={c.primary} style={styles.statSpinner} />
+              {statsLoading ? (
+                <View style={[styles.statSkeleton, { backgroundColor: c.muted }]} />
               ) : (
                 <Text style={[styles.statValue, { color: c.primary }]}>{stat.value}</Text>
               )}
@@ -454,6 +468,20 @@ function ProfileScreen() {
           )}
         </View>
       </Animated.View>
+
+      {/* Item 8 — the Pilot's reputation, directly under the stats card.
+          Client profile never renders it. */}
+      {activeRole === 'PROVIDER' ? (
+        <ReputationCard
+          profile={myProviderProfile.profile ?? null}
+          loading={myProviderProfile.status === 'loading'}
+        />
+      ) : null}
+
+      {/* Items 13/14 — SOS is at the TOP of the Main Menu, always reachable. */}
+      <View style={styles.sosWrap}>
+        <SosButton compact />
+      </View>
 
       {/* Menu Sections */}
       {SECTIONS.map((section, si) => (
@@ -613,6 +641,7 @@ const styles = StyleSheet.create({
   statValue: { fontFamily: 'Manrope_700Bold', fontSize: 20 },
   statLabel: { fontFamily: 'Manrope_400Regular', fontSize: 12, marginTop: 2 },
   statSpinner: { height: 24, marginBottom: 0 },
+  statSkeleton: { width: 44, height: 22, borderRadius: 6, marginBottom: 4 },
   statsErrorBar: {
     width: '100%',
     flexDirection: 'row',
@@ -635,6 +664,7 @@ const styles = StyleSheet.create({
   },
   buildInfo: { alignItems: 'center', gap: 2, paddingHorizontal: 20, paddingTop: 20 },
   buildInfoText: { fontFamily: 'Manrope_400Regular', fontSize: 10, textAlign: 'center' },
+  sosWrap: { paddingHorizontal: 16, marginTop: 14, alignItems: 'flex-start' },
   menuCard: { marginHorizontal: 16, borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
   menuItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 14 },
   menuIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

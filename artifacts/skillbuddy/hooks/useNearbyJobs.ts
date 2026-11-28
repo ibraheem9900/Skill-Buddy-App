@@ -3,6 +3,7 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { authApi } from '@/services/api';
 import { useAuth } from '@/context/AuthContext';
+import { useRole } from '@/context/RoleContext';
 import {
   useOnRealtimeReconnect,
   useRealtimeEvent,
@@ -23,6 +24,7 @@ import {
   NEARBY_DEFAULT_FILTERS,
   NEARBY_LIMIT_MAX,
   NEARBY_POLL_MS,
+  approvedSkillServiceIds,
   buildNearbyJobsQuery,
   classifyNearbyFailure,
   dedupeNearbyJobs,
@@ -71,7 +73,15 @@ import {
  * the card cannot read is simply not rendered.
  */
 
-export type NearbyFeedStatus = 'idle' | 'loading' | 'ready' | 'onboarding' | 'forbidden' | 'error';
+export type NearbyFeedStatus =
+  | 'idle'
+  | 'loading'
+  | 'ready'
+  | 'onboarding'
+  | 'forbidden'
+  /** The pilot has no APPROVED+active skill: the server has nothing to match. */
+  | 'noskills'
+  | 'error';
 
 type LoadMode = 'initial' | 'refresh' | 'quiet';
 
@@ -87,6 +97,13 @@ interface Options {
 export function useNearbyJobs({ enabled = true }: Options = {}) {
   const socketStatus = useRealtimeStatus();
   const { user } = useAuth();
+  /**
+   * ROLE GUARD (client-side half of the rule): a CLIENT session never calls the
+   * provider feed, not even when a pilot profile exists on the account. The
+   * server must still 403 a client-only token — that is the backend gap.
+   */
+  const { activeRole } = useRole();
+  const providerRole = activeRole === 'PROVIDER';
 
   const [status, setStatus] = useState<NearbyFeedStatus>('idle');
   const [jobs, setJobs] = useState<NearbyJob[]>([]);
@@ -139,12 +156,12 @@ export function useNearbyJobs({ enabled = true }: Options = {}) {
   ).current;
   const focusedRef = useRef(false);
   const activeRef = useRef(AppState.currentState === 'active');
-  const enabledRef = useRef(enabled);
+  const enabledRef = useRef(enabled && providerRole);
   const mountedRef = useRef(true);
 
   useEffect(() => {
-    enabledRef.current = enabled;
-  }, [enabled]);
+    enabledRef.current = enabled && providerRole;
+  }, [enabled, providerRole]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -262,8 +279,54 @@ export function useNearbyJobs({ enabled = true }: Options = {}) {
       if (mode === 'refresh') setRefreshing(true);
 
       try {
+        /*
+         * ROLE GUARD: the feed is for REGISTERED pilots only. Authoritative
+         * source is GET /providers/profile — a 404 means no pilot profile, so no
+         * request is made at all (a deep link or a restored PROVIDER role on a
+         * client-only account lands on a message, not on jobs).
+         */
+        let profileMissing = false;
+        await authApi.getProviderProfile().catch((error: unknown) => {
+          const httpStatus = (error as { response?: { status?: number } } | null)?.response?.status;
+          if (httpStatus === 404) profileMissing = true;
+          return null;
+        });
+        if (!sequencer.isCurrent(seq) || !mountedRef.current) return;
+        if (profileMissing) {
+          setStatus('forbidden');
+          setServerMessage(null);
+          return;
+        }
+
+        /*
+         * SKILL FILTERING IS THE BACKEND'S JOB. The live endpoint accepts a
+         * repeated `service_id`; we send exactly the pilot's APPROVED and ACTIVE
+         * skills, so the server only returns jobs the pilot may bid on. The
+         * un-filtered call it replaces would return every category (the
+         * operation's own description: "active skills first, then all others").
+         * With no approved skill there is nothing to send — the honest state is
+         * "add your skills", not a list of jobs they cannot bid on.
+         */
+        const skillsResult = await authApi.getProviderSkills().catch(() => null);
+        const approvedServices = skillsResult
+          ? approvedSkillServiceIds(skillsResult.data)
+          : null; // unknown (read failed): do not narrow the feed on a guess
+        if (!sequencer.isCurrent(seq) || !mountedRef.current) return;
+        if (approvedServices !== null && approvedServices.length === 0) {
+          jobsRef.current = [];
+          setJobs([]);
+          setStatus('noskills');
+          setServerMessage(null);
+          setVisibility(null);
+          return;
+        }
         const [{ data }] = await Promise.all([
-          authApi.getNearbyJobs(buildNearbyJobsQuery({ limit: NEARBY_LIMIT_MAX })),
+          authApi.getNearbyJobs(
+            buildNearbyJobsQuery({
+              limit: NEARBY_LIMIT_MAX,
+              service_ids: approvedServices,
+            })
+          ),
           loadMeta(),
         ]);
         if (!sequencer.isCurrent(seq) || !mountedRef.current) return;
@@ -343,10 +406,11 @@ export function useNearbyJobs({ enabled = true }: Options = {}) {
   );
 
   // Turning the Available tab on (or the role switching) starts the feed.
+  // A CLIENT session never reaches the provider endpoint at all.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !providerRole) return;
     void load(jobsRef.current.length === 0 ? 'initial' : 'quiet');
-  }, [enabled, load]);
+  }, [enabled, providerRole, load]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next: AppStateStatus) => {

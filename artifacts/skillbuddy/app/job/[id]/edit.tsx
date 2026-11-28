@@ -24,6 +24,16 @@ import { useJobDetail } from '@/hooks/useJobDetail';
 import useTimeSlots from '@/hooks/useTimeSlots';
 import { useRepostJob } from '@/hooks/useRepostJob';
 import { splitTable } from '@/lib/jobSchedule';
+import {
+  canDeleteDay,
+  dayDeleteBlockKey,
+  dayWindowKeys,
+  jobEditHasChanges,
+  nextFreeDayKey,
+  normalizeAnytime,
+  type EditableDay,
+  type EditableJob,
+} from '@/lib/bossFeedback';
 import { selectionWindow, slotByKey, type TimeChoice } from '@/lib/jobBooking';
 import {
   applyTaskSlots,
@@ -111,8 +121,76 @@ export default function EditJobScreen() {
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const { repost, reposting } = useRepostJob();
   const prefilled = useRef(false);
+  /**
+   * P1-B — the INITIAL snapshot the "did anything change" question compares
+   * against, captured once when the form is filled. Comparing against a fresh
+   * render's state was the bug that produced "No changes yet" after the user had
+   * actually typed a new description.
+   */
+  const initialEdit = useRef<EditableJob | null>(null);
   const editingTask = tasks?.find((task) => task.key === editingKey) ?? null;
   const editingIndex = tasks?.findIndex((task) => task.key === editingKey) ?? -1;
+
+  /**
+   * P1-A — days are always shown in DATE order and numbered Day 1, Day 2 …,
+   * so adding a day in the middle or deleting any day renumbers the list.
+   */
+  const orderedTasks = useMemo(() => {
+    const list = [...(tasks ?? [])];
+    list.sort((a, b) => String(a.dayKey ?? '').localeCompare(String(b.dayKey ?? '')));
+    return list;
+  }, [tasks]);
+
+  /** P1-A — delete a day, with the fade-in confirmation dialog. */
+  const confirmDeleteDay = (task: TaskDraft) => {
+    const total = tasks?.length ?? 0;
+    const blocked = dayDeleteBlockKey(total, true);
+    if (blocked) {
+      showAlert({ title: t('editday_delete_title'), message: t(blocked), icon: 'info' });
+      return;
+    }
+    showAlert({
+      title: t('editday_delete_title'),
+      message: t('editday_delete_msg'),
+      icon: 'trash-2',
+      buttons: [
+        { text: t('action_cancel'), style: 'cancel' },
+        {
+          text: t('editday_delete_ok'),
+          style: 'destructive',
+          onPress: () =>
+            setTasks((current) =>
+              current ? current.filter((entry) => entry.key !== task.key) : current
+            ),
+        },
+      ],
+    });
+  };
+
+  /**
+   * P1-A — add a day. The date is the first unused day of the same seven-day
+   * window the wizard offers; the day opens straight into the slot/hours editor
+   * (the same date + time-slot picker the Date & Time step uses).
+   */
+  const addDay = () => {
+    if (!canDeleteDay((tasks?.length ?? 0) + 1, true)) return;
+    const used = (tasks ?? []).map((task) => task.dayKey);
+    const nextKey = nextFreeDayKey(used, dayWindowKeys(new Date()));
+    if (!nextKey) {
+      showAlert({ title: t('editday_add'), message: t('editday_no_dates'), icon: 'info' });
+      return;
+    }
+    const day = parseLocalDateKey(nextKey);
+    if (!day) return;
+    const draft: TaskDraft = {
+      ...buildTask(day, 1),
+      dayKey: nextKey,
+      hours: 1,
+      timeSlots: ['08_11'],
+    };
+    setTasks((current) => normalizeDraftTasks([...(current ?? []), draft]));
+    setEditingKey(draft.key);
+  };
 
   const months = useMemo(() => splitTable(t('post_sched_months')), [t]);
   const weekdays = useMemo(() => splitTable(t('post_sched_weekdays')), [t]);
@@ -146,6 +224,29 @@ export default function EditJobScreen() {
     } else {
       setTasks(null);
     }
+    // P1-B — the snapshot the dirty check compares against, taken from the
+    // server's own values before anything is typed.
+    const values = jobToEditValues(job);
+    initialEdit.current = {
+      description: values.description,
+      days:
+        milestones.length > 0
+          ? milestones.map((milestone) => ({
+              date: milestone.scheduled_date ?? null,
+              slots: (milestone.time_slots ?? []).map((slot) => slot.code),
+              expectedHours:
+                Number.parseInt(String(milestone.expected_hours ?? '1'), 10) || 1,
+              note: '',
+            }))
+          : [
+              {
+                date: values.original.dateKey,
+                slots: values.original.timeCodes,
+                expectedHours: values.original.expectedHours,
+                note: '',
+              },
+            ],
+    };
     prefilled.current = true;
   }, [job]);
 
@@ -211,7 +312,36 @@ export default function EditJobScreen() {
     if (!validation.ok) return;
 
     const body = buildUpdateJobRequest(form, meridiem);
-    if (Object.keys(body).length === 0) {
+    // P1-B — the REAL dirty check: current state vs the snapshot taken on open,
+    // covering the description AND every day's date, slots, hours and note.
+    const currentDays: EditableDay[] =
+      form.original.isMultiDay && orderedTasks.length > 0
+        ? orderedTasks.map((task) => ({
+            date: task.dayKey,
+            slots: slotCodesOf(task),
+            expectedHours: Math.max(1, task.hours),
+            note: '',
+          }))
+        : [
+            {
+              date: form.dateKey ?? form.original.dateKey,
+              slots: normalizeAnytime(
+                (form.times ?? (form.time ? [form.time] : [])).map((choice) =>
+                  choice.kind === 'anytime' ? 'anytime' : choice.key
+                )
+              ),
+              expectedHours: form.expectedHours,
+              note: '',
+            },
+          ];
+    const dirty =
+      initialEdit.current === null
+        ? Object.keys(body).length > 0
+        : jobEditHasChanges(initialEdit.current, {
+            description: form.description,
+            days: currentDays,
+          });
+    if (!dirty) {
       showAlert({
         title: t('editjob_no_changes_title'),
         message: t('editjob_no_changes_msg'),
@@ -327,7 +457,7 @@ export default function EditJobScreen() {
         { text: t('repost_notice_cancel'), style: 'cancel' },
       ],
     });
-  }, [form, reposting, job, meridiem, repost, showAlert, t, router, tasks]);
+  }, [form, reposting, job, meridiem, repost, showAlert, t, router, tasks, orderedTasks]);
 
   const header = (title: string) => (
     <View style={[styles.header, { backgroundColor: c.background, borderBottomColor: c.border }]}>
@@ -489,7 +619,7 @@ export default function EditJobScreen() {
                 repost" sends the edited `milestones`. */}
             <Text style={[styles.label, { color: c.text }]}>{t('post_tasks')}</Text>
 
-            {(tasks ?? []).map((task, index) => {
+            {orderedTasks.map((task, index) => {
               const codes = slotCodesOf(task);
               // EVERY allowed slot of the day; all five read as one line.
               const windowLabel =
@@ -522,16 +652,45 @@ export default function EditJobScreen() {
                   </View>
                   <View style={styles.taskBody}>
                     <Text style={[styles.taskTitle, { color: c.text }]}>
-                      {t('post_task_n', { n: index + 1 })}
+                      {/* GLOBAL RULE: the unit of a multi-day job is "Day N". */}
+                      {t('editday_title', { n: index + 1 })}
                     </Text>
                     <Text style={[styles.taskMeta, { color: c.mutedForeground }]}>
                       {`${when} · ${windowLabel || t('post_task_time_missing')}`}
                     </Text>
                   </View>
-                  <Feather name="edit-2" size={15} color={c.primary} />
+                  <View style={styles.taskActions}>
+                    <Feather name="edit-2" size={15} color={c.primary} />
+                    {/* P1-A — the trash icon, next to the pencil. */}
+                    <TouchableOpacity
+                      onPress={() => confirmDeleteDay(task)}
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('editday_delete_title')}
+                    >
+                      <Feather
+                        name="trash-2"
+                        size={15}
+                        color={canDeleteDay(orderedTasks.length, true) ? c.destructive : c.mutedForeground}
+                      />
+                    </TouchableOpacity>
+                  </View>
                 </TouchableOpacity>
               );
             })}
+
+            {/* P1-A — "Add day", the same dashed treatment as "Add slot". */}
+            <TouchableOpacity
+              style={[styles.addDayBtn, { borderColor: c.primary }]}
+              onPress={addDay}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+            >
+              <Feather name="plus" size={14} color={c.primary} />
+              <Text style={[styles.addDayText, { color: c.primary }]}>
+                {t('editday_add')}
+              </Text>
+            </TouchableOpacity>
           </>
         ) : (
           <>
@@ -767,6 +926,19 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   taskBadge: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  taskActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  addDayBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderRadius: 14,
+    paddingVertical: 12,
+    marginBottom: 8,
+  },
+  addDayText: { fontFamily: 'Manrope_700Bold', fontSize: 13 },
   taskBadgeText: { fontFamily: 'Manrope_700Bold', fontSize: 12 },
   taskBody: { flex: 1, minWidth: 0 },
   taskTitle: { fontFamily: 'Manrope_600SemiBold', fontSize: 13 },

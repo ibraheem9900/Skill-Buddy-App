@@ -10,7 +10,8 @@ import {
   type BidTaskWindow,
   type ProposedArrival,
 } from '@/lib/bidTimes';
-import { formatDayLabel, formatTimeLabel, minutesOf } from '@/lib/timeSlots';
+import { DAY_END_MINUTES, formatDayLabel, formatTimeLabel, minutesOf } from '@/lib/timeSlots';
+import { lastArrivalFor } from '@/lib/hoursFit';
 
 /**
  * "Select your arrival time" — the pilot's ONLY time control.
@@ -75,6 +76,19 @@ export default function BidArrivalTimes({
         const groups = arrivalGroupsFor(task);
         const dayLabel = task.day ? formatDayLabel(task.day, months, weekdays) : '';
         const windowLabel = taskWindowLabel(task, meridiem);
+        // The job must FINISH by 11 PM, so an arrival near the slot's end is only
+        // allowed while arrival + expected hours still fits inside the day.
+        const durationMinutes = Math.max(60, Math.round(task.durationMinutes || 60));
+        const dayLimit = lastArrivalFor(durationMinutes / 60, DAY_END_MINUTES);
+        const usable = groups
+          .flatMap((group) => group.options)
+          .map((option) => minutesOf(option))
+          .filter((minutes): minutes is number => minutes !== null)
+          .filter(
+            (minutes) =>
+              minutes <= dayLimit && !(isToday(task.day) && minutes <= nowMinutes)
+          )
+          .sort((a, b) => a - b);
         return (
           <View
             key={task.number}
@@ -106,7 +120,8 @@ export default function BidArrivalTimes({
                   {group.options.map((option) => {
                     const minutes = minutesOf(option) ?? 0;
                     const active = chosen?.minutes === minutes;
-                    const past = isToday(task.day) && minutes <= nowMinutes;
+                    const past =
+                      (isToday(task.day) && minutes <= nowMinutes) || minutes > dayLimit;
                     return (
                       <TouchableOpacity
                         key={`${task.number}-${group.slot?.code ?? 'legacy'}-${minutes}`}
@@ -138,6 +153,29 @@ export default function BidArrivalTimes({
                 </View>
               </View>
             ))}
+
+            {usable.length === 0 ? (
+              <Text style={[styles.hint, { color: c.destructive, marginBottom: 0 }]}>
+                {t('jobd_bid_arrival_none')}
+              </Text>
+            ) : (
+              <Text style={[styles.hint, { color: c.mutedForeground, marginBottom: 0 }]}>
+                {t('jobd_bid_arrival_fit', {
+                  from: formatTimeLabel(
+                    { hour: Math.floor(usable[0] / 60), minute: usable[0] % 60 },
+                    meridiem
+                  ),
+                  to: formatTimeLabel(
+                    {
+                      hour: Math.floor(usable[usable.length - 1] / 60),
+                      minute: usable[usable.length - 1] % 60,
+                    },
+                    meridiem
+                  ),
+                  hours: durationMinutes / 60,
+                })}
+              </Text>
+            )}
           </View>
         );
       })}

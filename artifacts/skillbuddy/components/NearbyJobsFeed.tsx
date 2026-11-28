@@ -205,6 +205,27 @@ export default function NearbyJobsFeed({ enabled, bottomInset }: Props) {
     </View>
   );
 
+  const noSkills = () => (
+    <View style={styles.stateWrap}>
+      <View style={[styles.stateCard, { backgroundColor: c.card, borderColor: c.border }]}>
+        <Feather name="award" size={28} color={c.primary} />
+        <Text style={[styles.stateTitle, { color: c.text }]}>{t('nearby_no_skills_title')}</Text>
+        <Text style={[styles.stateText, { color: c.mutedForeground }]}>
+          {t('nearby_no_skills_sub')}
+        </Text>
+        <TouchableOpacity
+          style={[styles.retryBtn, { backgroundColor: c.primary }]}
+          onPress={() => router.push('/profile/professional' as any)}
+          accessibilityRole="button"
+        >
+          <Text style={[styles.retryText, { color: c.primaryForeground }]}>
+            {t('nearby_no_skills_cta')}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
   const forbidden = () => (
     <View style={styles.stateWrap}>
       <View style={[styles.stateCard, { backgroundColor: c.card, borderColor: c.border }]}>
@@ -327,6 +348,7 @@ export default function NearbyJobsFeed({ enabled, bottomInset }: Props) {
   /* ----------------------------------------------------------------- view */
 
   if (status === 'onboarding') return <View style={{ flex: 1 }}>{onboarding()}</View>;
+  if (status === 'noskills') return noSkills();
   if (status === 'forbidden') return forbidden();
   if (status === 'error') return hardError();
   if (status === 'loading' && jobs.length === 0 && totalCount === 0) return skeleton();

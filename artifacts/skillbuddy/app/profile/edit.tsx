@@ -10,6 +10,9 @@ import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollV
 import { authApi } from '@/services/api';
 import BackButton from '@/components/BackButton';
 import useProfilePictureUpload from '@/hooks/useProfilePictureUpload';
+import { useRole } from '@/context/RoleContext';
+// P3-B — "Documents" is a SECTION inside Personal Information for the client.
+import { DocumentsSection } from './documents';
 
 /** API field name (422 detail[].loc) → local error-state key. */
 const FIELD_TO_STATE: Record<string, string> = {
@@ -28,6 +31,9 @@ export default function EditProfileScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, refreshUser } = useAuth();
+  // Only the CLIENT profile hosts Documents here (the pilot profile hosts it as
+  // a tab inside Professional Info instead).
+  const { activeRole } = useRole();
   const { pickAndUpload, uploading: picUploading, removePicture, deleting: picDeleting } = useProfilePictureUpload(!!user?.profile_picture);
 
   const [firstName, setFirstName] = useState(user?.first_name ?? '');
@@ -213,6 +219,15 @@ export default function EditProfileScreen() {
 
         {renderReadOnly(t('edit_email_readonly'), user?.email ?? '', 'mail', 'edit_email_helper')}
         {renderReadOnly(t('edit_personal_code'), user?.personal_code ?? '—', 'hash', 'edit_personal_code_helper')}
+
+        {/* P3-B — Documents moved INTO Personal Information (same data, same
+            uploads, same statuses — the DocumentsSection is the shared one). */}
+        {activeRole !== 'PROVIDER' ? (
+          <View>
+            <Text style={[styles.label, { color: c.text }]}>{t('profile_documents')}</Text>
+            <DocumentsSection />
+          </View>
+        ) : null}
 
         {generalError ? (
           <View style={[styles.errorBanner, { backgroundColor: c.destructive + '18', borderColor: c.destructive }]}>

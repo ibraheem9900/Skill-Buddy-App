@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import Animated, {
   FadeIn,
@@ -24,15 +24,24 @@ import { useLanguage, type TranslationKey } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import BackButton from '@/components/BackButton';
 import { useAppAlert } from '@/context/AlertModalContext';
+import { PAYMENT_UI_ENABLED } from '@/features/payments/constants/paymentRules';
+import * as paymentsService from '@/features/payments/services/paymentsService';
 import InlineLoader from '@/components/InlineLoader';
 import ServicePickerSheet from '@/components/ServicePickerSheet';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import DotsLoader from '@/components/DotsLoader';
 import DateStrip from '@/components/DateStrip';
+import HoursStepper from '@/components/HoursStepper';
+import {
+  scheduleModeFor,
+  isUrgentDateAllowed,
+  urgentDayOptions,
+} from '@/lib/dateSelection';
+// P2 — the single-day step needs to read its real date back.
+import { parseLocalDateKey } from '@/lib/jobUpdate';
 import TimeChoices from '@/components/TimeChoices';
 import TaskEditSheet from '@/components/TaskEditSheet';
 import AttachmentSection from '@/components/AttachmentSection';
-import AddressFormModal from '@/components/AddressFormModal';
 import { authApi } from '@/services/api';
 import useCategories from '@/hooks/useCategories';
 import useTimeSlots from '@/hooks/useTimeSlots';
@@ -59,7 +68,6 @@ import {
   hasSlotStarted,
   isBookingKindAllowed,
   isRequestTypeAllowed,
-  oneTimeDay,
   selectionWindow,
   validateOneTime,
   validateTimeChoice,
@@ -116,7 +124,23 @@ import {
   type PostAddressForm,
 } from '@/lib/postAddress';
 import { buildProfileAddressPayload } from '@/lib/profileAddressSync';
-import { resolveCoordinates } from '@/lib/coordinates';
+/**
+ * A saved coordinate pair, or null. Junk/empty/0 values are "no point", never
+ * a guess — the address search on the modal supplies the real one.
+ */
+function coordinatePair(
+  latitude: unknown,
+  longitude: unknown
+): { latitude: number; longitude: number } | null {
+  if (latitude === null || latitude === undefined || latitude === '') return null;
+  if (longitude === null || longitude === undefined || longitude === '') return null;
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  if (lat === 0 && lng === 0) return null;
+  return { latitude: lat, longitude: lng };
+}
 import { peekCityPrecisionNotice } from '@/lib/cityPrecisionNotice';
 import type { AttachmentDraft } from '@/lib/jobAttachments';
 import {
@@ -134,6 +158,9 @@ import {
   type JobFormField,
 } from '@/lib/jobCreate';
 import type { AddressResponse, JobResponse, ServiceListItem } from '@/types';
+import DocumentsGateBanner from '@/components/DocumentsGateBanner';
+import useKycStatus from '@/hooks/useKycStatus';
+import { documentsGate } from '@/lib/requiredDocuments';
 
 /**
  * Post a Job — a four-step wizard that creates a REAL job via POST /api/v1/jobs.
@@ -505,7 +532,13 @@ export default function PostJobScreen() {
   const [bookingSwitchNotice, setBookingSwitchNotice] = useState<
     'urgent_single' | 'multi_regular' | null
   >(null);
-  const [oneTimeDayKind, setOneTimeDayKind] = useState<OneTimeDay>('today');
+  /**
+   * P2 — the single-day booking uses the SAME seven-day strip as the multi-day
+   * flow, so its day is a REAL date (`YYYY-MM-DD`) instead of a today/tomorrow
+   * enum. Exactly one day is selected at a time; the default is the first day
+   * that still has a bookable slot.
+   */
+  const [oneTimeDateKey, setOneTimeDateKey] = useState<string>(() => dayKey(new Date()));
 
   /** Single day: ONE task can allow SEVERAL API slots (multi-select). */
   const [singleSlots, setSingleSlots] = useState<TimeChoice[]>([]);
@@ -593,6 +626,16 @@ export default function PostJobScreen() {
 
   /** The current step list — 4 steps, or 5 with the Tasks step for several days. */
   const steps = useMemo(() => stepKeysFor(bookingKind), [bookingKind]);
+  /**
+   * Item 8 — documents reminder on the LAST step (where "Post job" lives).
+   * It is driven by the real verification-status answer only: while that
+   * endpoint is absent (`fromServer: false`) nothing is shown, so the banner
+   * never claims documents are missing when the app cannot know.
+   */
+  const kyc = useKycStatus('CLIENT', true);
+  const docsGateState = documentsGate(kyc.documents);
+  const showDocsBanner = kyc.fromServer && docsGateState.gate !== 'none';
+
   const stepCount = steps.length;
   const safeStep = Math.min(step, stepCount - 1);
   const stepKey = steps[safeStep];
@@ -692,7 +735,7 @@ export default function PostJobScreen() {
           else {
             // A MULTI_DAY booking needs MIN_DAYS_MULTIPLE distinct dates (2).
             const error = validateTasks(tasks, now, { bookingType: 'multi_day' });
-            if (error === 'post_err_dates_min') next.date = t(error);
+            if (error === 'post_err_dates_min') next.date = t(error, { n: MIN_DAYS_MULTIPLE });
             else if (error) next.time = t(error);
           }
         }
@@ -707,7 +750,7 @@ export default function PostJobScreen() {
         // Deleting tasks must not quietly turn a multiple-day job into a
         // single-date one: the same validator gates this step.
         const error = validateTasks(tasks, new Date(), { bookingType: 'multi_day' });
-        if (error === 'post_err_dates_min') next.date = t(error);
+        if (error === 'post_err_dates_min') next.date = t(error, { n: MIN_DAYS_MULTIPLE });
         else if (error) next.time = t(error);
       }
     }
@@ -721,7 +764,22 @@ export default function PostJobScreen() {
 
   const validateStep = (index: number) => validateStepKey(steps[index] ?? STEP_DETAILS);
 
-  const singleDay = bookingKind === 'one_time' ? oneTimeDay(oneTimeDayKind) : null;
+  const singleDay = bookingKind === 'one_time' ? parseLocalDateKey(oneTimeDateKey) : null;
+
+  /**
+   * Item 6 — URGENT single-day is the previous Today/Tomorrow control; REGULAR
+   * single-day reuses the seven-day strip with exactly one selectable day.
+   */
+  const scheduleMode = scheduleModeFor(urgency, bookingKind);
+
+  // Switching to urgent from a farther date moves the choice to today, so the
+  // form can never hold a date the backend rejects for an urgent job.
+  useEffect(() => {
+    if (scheduleMode !== 'urgent-two-days') return;
+    if (isUrgentDateAllowed(oneTimeDateKey, new Date())) return;
+    setOneTimeDateKey(dayKey(new Date()));
+    setSingleSlots([]);
+  }, [scheduleMode, oneTimeDateKey]);
 
   /** Live schedule problems for the visible step, without pressing Next. */
   const scheduleError = useMemo(() => {
@@ -738,7 +796,7 @@ export default function PostJobScreen() {
     if (firstUntimedTask(tasks, now) >= 0) return t('post_err_day_time');
     const error = validateTasks(tasks, now, { bookingType: 'multi_day' });
     return error ? t(error) : null;
-  }, [stepKey, bookingKind, oneTimeDayKind, singleSlots, singleDay, tasks, t]);
+  }, [stepKey, bookingKind, oneTimeDateKey, singleSlots, singleDay, tasks, t]);
 
   /** Live problems on the Tasks step (including the two-date minimum). */
   const tasksError = useMemo(() => {
@@ -875,16 +933,54 @@ export default function PostJobScreen() {
     void loadAddresses();
   }, [loadAddresses]);
 
+  /**
+   * 7A — ONE address screen in the whole app. "Add New Address" / "Edit" open
+   * the SAME components/AddressEditorScreen the profile uses (through the
+   * /profile/add-address and /profile/edit-address routes); the wizard only
+   * remembers which address it is waiting for and re-reads the list when the
+   * screen closes. There is no wizard-only address form any more.
+   */
+  const pendingAddressSelect = useRef<'new' | number | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      const wanted = pendingAddressSelect.current;
+      if (wanted === null) return;
+      pendingAddressSelect.current = null;
+      let cancelled = false;
+      (async () => {
+        try {
+          const { data } = await authApi.getAddresses();
+          if (cancelled) return;
+          const list = normalizeAddressList(data);
+          setAddresses(list);
+          setAddressStatus('ready');
+          /* The newest id is the address that was just created/updated. */
+          const newest = list.reduce<AddressResponse | null>(
+            (latest, entry) => (latest === null || entry.id > latest.id ? entry : latest),
+            null
+          );
+          const target =
+            wanted === 'new' ? newest : list.find((entry) => entry.id === wanted) ?? newest;
+          setSelectedAddressId(target ? target.id : defaultAddressId(list));
+        } catch {
+          if (!cancelled) setAddressStatus('error');
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }, [])
+  );
+
   const beginAddAddress = () => {
-    setAddressFieldErrors({});
-    setAddressFormError(null);
-    setAddressModal({ mode: 'add', addressId: null });
+    pendingAddressSelect.current = 'new';
+    router.push('/profile/add-address' as any);
   };
 
   const beginEditAddress = (address: AddressResponse) => {
-    setAddressFieldErrors({});
-    setAddressFormError(null);
-    setAddressModal({ mode: 'edit', addressId: address.id });
+    pendingAddressSelect.current = address.id;
+    router.push({ pathname: '/profile/edit-address', params: { address_id: String(address.id) } } as any);
   };
 
   const editingAddress =
@@ -898,21 +994,13 @@ export default function PostJobScreen() {
     setAddressFieldErrors({});
     setAddressFormError(null);
     try {
-      // COORDINATES (Fix: provider cannot see newly posted jobs): a saved
-      // address is only useful for distance matching when it has a point, so
-      // every address saved from this wizard resolves one — reuse the stored
-      // pair, otherwise geocode the address text (lib/coordinates). A failure
-      // here never blocks saving the address.
-      const coordinates = await resolveCoordinates({
-        latitude: editingAddress?.latitude,
-        longitude: editingAddress?.longitude,
-        house_number: form.houseNumber,
-        street_address: form.streetAddress,
-        postal_code: form.postalCode,
-        city: form.cityName ?? null,
-        county: form.countyName ?? null,
-        country: form.countryName ?? null,
-      });
+      // COORDINATES: the exact point of the place picked in the address search
+      // (form.latitude/longitude), or the pair an edited address already had.
+      // No address text is geocoded any more.
+      const coordinates =
+        form.latitude != null && form.longitude != null
+          ? { latitude: form.latitude, longitude: form.longitude }
+          : coordinatePair(editingAddress?.latitude, editingAddress?.longitude);
       const payload = buildProfileAddressPayload(form, form.formattedAddress, coordinates);
       if (addressModal?.mode === 'edit' && editingAddress) {
         const { data } = await authApi.updateAddress(editingAddress.id, payload);
@@ -1006,6 +1094,21 @@ export default function PostJobScreen() {
     clearError('time');
     clearError('date');
   };
+
+  /**
+   * Windows of the ACTIVE day that have ALREADY STARTED (today only). A time the
+   * client chose earlier must never be cleared behind their back when the clock
+   * moves past it: the chip turns grey, this message says why, and the step's own
+   * validation keeps Next blocked until a later time is picked.
+   */
+  const activeStartedSlots = activeTask
+    ? slotCodesOf(activeTask).filter((code) =>
+        hasSlotStarted({ kind: 'slot', key: code }, activeTask.day)
+      )
+    : [];
+
+  /** The same check for the single-day grid. */
+  const singleStartedSlots = singleSlots.filter((choice) => hasSlotStarted(choice, singleDay));
 
   /**
    * Delete ONE task. The day leaves the strip only when it has no other window
@@ -1164,11 +1267,35 @@ export default function PostJobScreen() {
 
   const submit = async (isDraft: boolean) => {
     if (submitting || publishing || inFlight.current) return;
+
+    // PAYMENT GATE: a job cannot be PLACED without a payment card on file. The
+    // check runs before anything is sent, so a client with no card never creates
+    // a job they cannot pay for. DRAFTS ARE EXEMPT — a draft is not placed and
+    // costs nothing. PAYMENT_UI_ENABLED=false restores the previous behaviour
+    // while the real payment API is being connected.
+    if (!isDraft && PAYMENT_UI_ENABLED) {
+      const hasCard = await paymentsService.hasSavedCard();
+      if (!hasCard) {
+        showAlert({
+          title: t('pay_gate_title'),
+          message: t('pay_gate_msg'),
+          icon: 'credit-card',
+          buttons: [
+            {
+              text: t('pay_gate_add'),
+              onPress: () => router.push('/payment/add-card?mode=save' as any),
+            },
+            { text: t('action_cancel'), style: 'cancel' },
+          ],
+        });
+        return;
+      }
+    }
     // FINAL gate for a multiple-day booking: two distinct dates, enforced here
     // as well as on the Date & Time and Tasks steps, so no path (including a
     // restored draft state) can post a single-date "multiple-day" job.
     if (bookingKind === 'multi_day' && daySelection.days.length > 0 && !meetsMultipleDayMinimum(tasks)) {
-      setStepErrors({ date: t('post_err_dates_min') });
+      setStepErrors({ date: t('post_err_dates_min', { n: MIN_DAYS_MULTIPLE }) });
       setStep(2);
       return;
     }
@@ -1200,16 +1327,7 @@ export default function PostJobScreen() {
     // NOT posted without coordinates — the address step shows a retryable
     // error instead of silently creating an invisible job.
     setSubmitting(isDraft ? 'draft' : 'post');
-    const coordinates = await resolveCoordinates({
-      latitude: chosenAddress.latitude,
-      longitude: chosenAddress.longitude,
-      house_number: address.houseNumber,
-      street_address: address.streetAddress,
-      postal_code: address.postalCode,
-      city: chosenAddress.city?.name ?? null,
-      county: chosenAddress.county?.name ?? null,
-      country: chosenAddress.country?.name ?? null,
-    });
+    const coordinates = coordinatePair(chosenAddress.latitude, chosenAddress.longitude);
     if (!coordinates) {
       setSubmitting(null);
       setStepErrors({ address: t('post_addr_no_coords') });
@@ -1227,7 +1345,7 @@ export default function PostJobScreen() {
         : MIN_HOURS_BEFORE_DAY_END;
     const milestones =
       bookingKind === 'one_time'
-        ? buildOneTimeMilestones(oneTimeDay(oneTimeDayKind, now), singleSlots, chosenHours)
+        ? buildOneTimeMilestones(parseLocalDateKey(oneTimeDateKey) ?? now, singleSlots, chosenHours)
         : buildTaskMilestones(tasks);
 
     const payload = buildCreateJobRequest({
@@ -1537,47 +1655,55 @@ export default function PostJobScreen() {
    */
   const renderHours = () => {
     const cap = singleHoursCap;
-    const atCap = cap !== null && hours >= cap;
     const endLabel = formatTimeLabel(clockOf(DAY_END_MINUTES), meridiem);
+    const windows = singleSlots
+      .map((choice) => selectionWindow(choice))
+      .map((win) => {
+        if (!win) return null;
+        const start = minutesOf(win.start);
+        const end = minutesOf(win.end);
+        return start === null || end === null ? null : { start, end };
+      })
+      .filter((win): win is { start: number; end: number } => win !== null);
+    // "Providers can arrive between … and …": the earliest slot start to the
+    // latest moment that still lets the job finish by 11:00 PM.
+    const arrival =
+      windows.length === 0
+        ? null
+        : {
+            from: Math.min(...windows.map((win) => win.start)),
+            to: Math.min(
+              Math.max(...windows.map((win) => win.end)),
+              DAY_END_MINUTES - Math.max(1, hours) * 60
+            ),
+          };
     return (
       <>
         <Text style={[styles.label, { color: c.text }]}>{t('post_hours')}</Text>
-        <View
-          style={[
-            styles.stepper,
-            { backgroundColor: c.input, borderColor: c.border, opacity: cap === null ? 0.55 : 1 },
-          ]}
-        >
-          <TouchableOpacity
-            style={[styles.stepperBtn, { backgroundColor: c.muted }]}
-            onPress={() => setHours((h) => Math.max(MIN_EXPECTED_HOURS, h - 1))}
-            disabled={cap === null || hours <= MIN_EXPECTED_HOURS}
-            accessibilityRole="button"
-            accessibilityLabel={`${t('post_hours')} -1`}
-          >
-            <Feather name="minus" size={16} color={c.text} />
-          </TouchableOpacity>
-          <Text style={[styles.stepperValue, { color: c.text }]}>
-            {hours === 1
-              ? t('post_hours_value', { n: hours })
-              : t('post_hours_value_plural', { n: hours })}
-          </Text>
-          <TouchableOpacity
-            style={[styles.stepperBtn, { backgroundColor: c.muted, opacity: atCap ? 0.4 : 1 }]}
-            onPress={() => setHours((h) => clampHours(h + 1, cap ?? MIN_EXPECTED_HOURS))}
-            disabled={cap === null || atCap}
-            accessibilityRole="button"
-            accessibilityLabel={`${t('post_hours')} +1`}
-            accessibilityState={{ disabled: cap === null || atCap }}
-          >
-            <Feather name="plus" size={16} color={c.text} />
-          </TouchableOpacity>
-        </View>
+        <HoursStepper
+          value={hours}
+          max={cap ?? MIN_EXPECTED_HOURS}
+          onChange={setHours}
+          disabled={cap === null}
+          decreaseLabel={`${t('post_hours')} -1`}
+          increaseLabel={`${t('post_hours')} +1`}
+          formatValue={(n) =>
+            n === 1 ? t('post_hours_value', { n }) : t('post_hours_value_plural', { n })
+          }
+        />
         <Text style={[styles.hint, { color: c.mutedForeground }]}>
           {cap === null
             ? t('post_hours_pick_time')
-            : t('post_hours_cap', { n: cap, time: endLabel })}
+            : t('post_hours_finish_by', { time: endLabel })}
         </Text>
+        {arrival && arrival.to >= arrival.from ? (
+          <Text style={[styles.hint, { color: c.mutedForeground }]}>
+            {t('post_arrive_between', {
+              from: formatTimeLabel(clockOf(arrival.from), meridiem),
+              to: formatTimeLabel(clockOf(arrival.to), meridiem),
+            })}
+          </Text>
+        ) : null}
         {hoursNotice !== null ? (
           <Animated.View
             entering={FadeIn.duration(180)}
@@ -1610,29 +1736,69 @@ export default function PostJobScreen() {
   const renderSingleDay = () => (
     <>
       <Text style={[styles.label, { color: c.text }]}>{t('post_date')}</Text>
-      <View style={styles.chipWrapRow}>
-        {(['today', 'tomorrow'] as OneTimeDay[]).map((kind) => {
-          const active = oneTimeDayKind === kind;
-          return (
-            <TouchableOpacity
-              key={kind}
-              style={[styles.chip, { backgroundColor: active ? c.primary : c.muted }]}
-              onPress={() => {
-                setOneTimeDayKind(kind);
-                setSingleSlots([]);
-                clearError('date');
-                clearError('time');
-              }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-            >
-              <Text style={[styles.chipText, { color: active ? c.primaryForeground : c.text }]}>
-                {t(kind === 'today' ? 'post_date_today' : 'post_date_tomorrow')}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      {scheduleMode === 'urgent-two-days' ? (
+        <>
+          <View style={styles.urgentDays}>
+            {urgentDayOptions().map((option) => {
+              const selected = oneTimeDateKey === option.dateKey;
+              return (
+                <TouchableOpacity
+                  key={option.key}
+                  style={[
+                    styles.urgentDayBtn,
+                    {
+                      borderColor: selected ? c.primary : c.border,
+                      backgroundColor: selected ? c.primary : c.input,
+                    },
+                  ]}
+                  onPress={() => {
+                    setOneTimeDateKey(option.dateKey);
+                    setSingleSlots([]);
+                    clearError('date');
+                    clearError('time');
+                  }}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                >
+                  <Text
+                    style={[
+                      styles.urgentDayText,
+                      { color: selected ? c.primaryForeground : c.text },
+                    ]}
+                  >
+                    {option.key === 'today' ? t('post_today') : t('post_tomorrow')}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <Text style={[styles.hint, { color: c.mutedForeground }]}>
+            {t('post_urgent_date_hint')}
+          </Text>
+        </>
+      ) : (
+        <DateStrip
+          selected={singleDay ? [singleDay] : []}
+          activeKey={oneTimeDateKey}
+          onToggle={() => undefined}
+          onSelectionChange={(next) => {
+            const day = next[0];
+            if (!day) return;
+            setOneTimeDateKey(dayKey(day));
+            setSingleSlots([]);
+            clearError('date');
+            clearError('time');
+          }}
+          maxSelectable={1}
+          showCount={false}
+          showStatusDot
+          weekdays={weekdays}
+          months={months}
+          disabled={() => false}
+          status={() => (singleSlots.length > 0 ? 'timed' : 'untimed')}
+        />
+      )}
 
       <Text style={[styles.label, { color: c.text }]}>{t('post_time')}</Text>
       <Text style={[styles.hint, { color: c.mutedForeground }]}>{t('post_slots_hint')}</Text>
@@ -1648,6 +1814,15 @@ export default function PostJobScreen() {
         <Text style={[styles.hint, { color: c.mutedForeground }]}>
           {t('post_time_short_hint', { h: hours })}
         </Text>
+      ) : null}
+
+      {singleStartedSlots.length > 0 ? (
+        <View style={styles.inlineError}>
+          <Feather name="alert-circle" size={13} color={c.destructive} />
+          <Text style={[styles.error, { color: c.destructive, marginTop: 0, flex: 1 }]}>
+            {t('post_err_time_past')}
+          </Text>
+        </View>
       ) : null}
 
       {stepErrors.date || stepErrors.time ? (
@@ -1720,22 +1895,33 @@ export default function PostJobScreen() {
             choice={activeTask.time}
             day={activeTask.day}
             onChange={() => undefined}
-            selected={tasksForDay(tasks, activeTask.dayKey)
-              .flatMap((entry) => {
-                const codes = slotCodesOf(entry);
-                const choices: TimeChoice[] = codes.map((key) => ({ kind: 'slot', key }));
-                // Anytime IS all five slots: show its chip selected in that case.
-                if (isAllDaySlots(codes)) {
-                  choices.push({
+            selected={tasksForDay(tasks, activeTask.dayKey).flatMap((entry) => {
+              const codes = slotCodesOf(entry);
+              // Anytime IS all five codes on the wire, but ONE Anytime tap must
+              // not light up five chips: only the Anytime chip reads as chosen
+              // and the five windows stay unselected.
+              if (isAllDaySlots(codes)) {
+                return [
+                  {
                     kind: 'anytime',
                     start: { hour: 8, minute: 0 },
                     end: { hour: 23, minute: 0 },
-                  });
-                }
-                return choices;
-              })}
+                  } as TimeChoice,
+                ];
+              }
+              return codes.map((key): TimeChoice => ({ kind: 'slot', key }));
+            })}
             onToggle={toggleActiveTime}
           />
+
+          {activeStartedSlots.length > 0 ? (
+            <View style={styles.inlineError}>
+              <Feather name="alert-circle" size={13} color={c.destructive} />
+              <Text style={[styles.error, { color: c.destructive, marginTop: 0, flex: 1 }]}>
+                {t('post_err_time_past')}
+              </Text>
+            </View>
+          ) : null}
         </>
       ) : (
         <Text style={[styles.hint, { color: c.mutedForeground }]}>{t('post_time_pick_day')}</Text>
@@ -1766,7 +1952,9 @@ export default function PostJobScreen() {
         <Text style={[styles.label, { color: c.text }]}>{t('post_tasks')}</Text>
         {tasks.length > 0 ? (
           <Text style={[styles.counter, { color: c.mutedForeground }]}>
-            {t('post_tasks_count', { n: tasks.length })}
+            {t(tasks.length === 1 ? 'post_tasks_count_one' : 'post_tasks_count', {
+              n: tasks.length,
+            })}
           </Text>
         ) : null}
       </View>
@@ -1885,52 +2073,24 @@ export default function PostJobScreen() {
                 <Text style={[styles.smallLabel, { color: c.mutedForeground, marginBottom: 0 }]}>
                   {t('post_task_hours')}
                 </Text>
-                <View style={[styles.taskStepper, { backgroundColor: c.input, borderColor: c.border }]}>
-                  <TouchableOpacity
-                    style={[styles.taskStepperBtn, { backgroundColor: c.muted }]}
-                    onPress={() =>
-                      setTasks((prev) =>
-                        prev.map((entry) =>
-                          entry.dayKey === task.dayKey
-                            ? { ...entry, hours: Math.max(MIN_EXPECTED_HOURS, entry.hours - 1) }
-                            : entry
-                        )
+                <HoursStepper
+                  compact
+                  value={groupHours}
+                  max={cap ?? MIN_EXPECTED_HOURS}
+                  onChange={(next) =>
+                    setTasks((prev) =>
+                      prev.map((entry) =>
+                        entry.dayKey === task.dayKey ? { ...entry, hours: next } : entry
                       )
-                    }
-                    disabled={groupHours <= MIN_EXPECTED_HOURS}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${t('post_task_hours')} -1`}
-                  >
-                    <Feather name="minus" size={14} color={c.text} />
-                  </TouchableOpacity>
-                  <Text style={[styles.taskStepperValue, { color: c.text }]}>
-                    {groupHours === 1
-                      ? t('post_hours_value', { n: groupHours })
-                      : t('post_hours_value_plural', { n: groupHours })}
-                  </Text>
-                  <TouchableOpacity
-                    style={[
-                      styles.taskStepperBtn,
-                      { backgroundColor: c.muted, opacity: atCap ? 0.4 : 1 },
-                    ]}
-                    onPress={() =>
-                      setTasks((prev) =>
-                        prev.map((entry) =>
-                          entry.dayKey === task.dayKey
-                            ? { ...entry, hours: clampHours(entry.hours + 1, cap ?? MIN_EXPECTED_HOURS) }
-                            : entry
-                        )
-                      )
-                    }
-                    disabled={cap === null || atCap}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${t('post_task_hours')} +1`}
-                    accessibilityState={{ disabled: cap === null || atCap }}
-                  >
-                    <Feather name="plus" size={14} color={c.text} />
-                  </TouchableOpacity>
-                </View>
-              </View>
+                    )
+                  }
+                  disabled={cap === null}
+                  decreaseLabel={`${t('post_task_hours')} -1`}
+                  increaseLabel={`${t('post_task_hours')} +1`}
+                  formatValue={(n) =>
+                    n === 1 ? t('post_hours_value', { n }) : t('post_hours_value_plural', { n })
+                  }
+                />              </View>
               <Text style={[styles.taskHoursHint, { color: c.mutedForeground }]}>
                 {cap === null
                   ? t('post_hours_pick_time')
@@ -2081,6 +2241,17 @@ export default function PostJobScreen() {
         showsVerticalScrollIndicator={false}
         bottomOffset={110}
       >
+        {/* Item 8 — banner only (BLOCK_ACTIONS_WITHOUT_DOCS stays false), on the
+            step that actually posts the job. Hidden until the real
+            verification-status endpoint answers. */}
+        {safeStep === stepCount - 1 && showDocsBanner ? (
+          <DocumentsGateBanner
+            documents={kyc.documents}
+            onPress={() => router.push('/profile/documents' as any)}
+            style={{ marginBottom: 14 }}
+          />
+        ) : null}
+
         <Animated.View key={stepKey} entering={FadeInUp.duration(260)} style={styles.stepBody}>
           {stepKey === STEP_DETAILS ? renderDetailsStep() : null}
           {stepKey === STEP_BOOKING ? renderBookingStep() : null}
@@ -2207,24 +2378,22 @@ export default function PostJobScreen() {
         }}
       />
 
-      {/* Add / edit a saved address — full screen, on top of the wizard. */}
-      <AddressFormModal
-        visible={addressModal !== null}
-        mode={addressModal?.mode ?? 'add'}
-        initial={initialAddressForm}
-        accountName={[user?.first_name, user?.last_name].filter(Boolean).join(' ')}
-        accountPhone={user?.phone ?? ''}
-        submitting={addressSubmitting}
-        fieldErrors={addressFieldErrors}
-        formError={addressFormError}
-        onClose={() => setAddressModal(null)}
-        onSubmit={(form) => void submitAddress(form)}
-      />
+
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  urgentDays: { flexDirection: 'row', gap: 10, marginBottom: 6 },
+  urgentDayBtn: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  urgentDayText: { fontFamily: 'Manrope_700Bold', fontSize: 15 },
   root: { flex: 1 },
   header: {
     paddingHorizontal: 20,

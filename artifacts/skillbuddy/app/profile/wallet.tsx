@@ -27,6 +27,7 @@ import type { CreditTransactionType, ProviderWalletTransactionType } from '@/typ
  */
 const PROVIDER_TX_LABEL: Record<ProviderWalletTransactionType, TranslationKey> = {
   ESCROW_RELEASE: 'wallet_tx_escrow_release',
+  CANCELLATION_COMPENSATION: 'earnings_tx_compensation',
   ADJUSTMENT: 'wallet_tx_adjustment',
 };
 
@@ -111,6 +112,22 @@ export default function WalletScreen() {
           </View>
         ) : null}
 
+        {/* Item 7 — payments/instalments live here too. Plans are chosen per
+            job on the payment screen (the backend decides eligibility); an
+            upcoming-dues feed across jobs has no endpoint yet, so the note says
+            so instead of inventing dates. */}
+        {!isProvider ? (
+          <View style={[styles.plansCard, { backgroundColor: c.card, borderColor: c.border }]}>
+            <Text style={[styles.plansTitle, { color: c.text }]}>{t('plans_wallet_title')}</Text>
+            <Text style={[styles.plansBody, { color: c.mutedForeground }]}>
+              {t('plans_wallet_empty')}
+            </Text>
+            <Text style={[styles.plansBody, { color: c.mutedForeground }]}>
+              {t('plans_wallet_note')}
+            </Text>
+          </View>
+        ) : null}
+
         <Text style={[styles.sectionTitle, { color: c.mutedForeground }]}>{t('wallet_transactions')}</Text>
 
         {isProvider
@@ -191,6 +208,9 @@ const styles = StyleSheet.create({
   summarySub: { fontFamily: 'Manrope_400Regular', fontSize: 12, color: 'rgba(255,255,255,0.85)' },
   summarySubValue: { fontFamily: 'Manrope_600SemiBold', fontSize: 13, color: '#FFF' },
   sectionTitle: { fontFamily: 'Manrope_600SemiBold', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.7, marginTop: 22, marginBottom: 8 },
+  plansCard: { borderWidth: 1, borderRadius: 14, padding: 14, marginTop: 16, gap: 5 },
+  plansTitle: { fontFamily: 'Manrope_700Bold', fontSize: 14 },
+  plansBody: { fontFamily: 'Manrope_400Regular', fontSize: 12, lineHeight: 17 },
   txRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, borderBottomWidth: 1 },
   txIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   txDesc: { fontFamily: 'Manrope_600SemiBold', fontSize: 13 },

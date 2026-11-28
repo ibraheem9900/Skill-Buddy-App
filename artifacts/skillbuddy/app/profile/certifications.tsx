@@ -39,7 +39,10 @@ function fileKind(url: string): 'image' | 'pdf' | 'file' {
  * viewer/browser (Agreed approach: external link — no inline preview until
  * the backend confirms file types). Upload = POST sibling, a separate task.
  */
-export default function CertificationsScreen() {
+export default function CertificationsScreen({
+  /** P3-A: rendered as a TAB inside Professional Info — no screen header then. */
+  embedded = false,
+}: { embedded?: boolean } = {}) {
   const insets = useSafeAreaInsets();
   const { colors: c } = useTheme();
   const { t } = useLanguage();
@@ -109,7 +112,8 @@ export default function CertificationsScreen() {
   };
 
   return (
-    <View style={[styles.root, { backgroundColor: c.background, paddingTop: insets.top }]}>
+    <View style={[styles.root, { backgroundColor: embedded ? 'transparent' : c.background, paddingTop: embedded ? 0 : insets.top }]}>
+      {!embedded ? (
       <View style={[styles.header, { backgroundColor: c.surface, borderBottomColor: c.border }]}>
         <BackButton />
         <Text style={[styles.headerTitle, { color: c.text }]}>{t('cert_title')}</Text>
@@ -130,6 +134,7 @@ export default function CertificationsScreen() {
           <View style={{ width: 40 }} />
         )}
       </View>
+      ) : null}
 
       <ScrollView
         contentContainerStyle={{ padding: 20, paddingBottom: 40, flexGrow: 1 }}
@@ -143,6 +148,20 @@ export default function CertificationsScreen() {
           />
         }
       >
+        {embedded && canLoad ? (
+          <TouchableOpacity
+            style={[styles.emptyUploadBtn, { backgroundColor: c.primary, alignSelf: 'flex-end', opacity: uploading ? 0.6 : 1 }]}
+            onPress={() => void pickAndUpload()}
+            disabled={uploading}
+          >
+            {uploading ? (
+              <ActivityIndicator size="small" color="#FFF" />
+            ) : (
+              <Text style={styles.emptyUploadText}>{t('cert_add')}</Text>
+            )}
+          </TouchableOpacity>
+        ) : null}
+
         {status === 'loading' && certifications.length === 0 ? (
           [0, 1].map((i) => (
             <View key={i} style={[styles.row, { backgroundColor: c.card, borderColor: c.border }]}>

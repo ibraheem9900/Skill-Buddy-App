@@ -13,6 +13,8 @@ import {
   type MyBidLookup,
 } from '@/lib/bid';
 import { classifyJobActionFailure, type JobActionFailure } from '@/lib/jobAction';
+import { invalidateJobDetail } from '@/hooks/useJobDetail';
+import { invalidateJobList } from '@/hooks/useJobList';
 import { applyBidResultToMyBid, type ProviderBidResult } from '@/lib/bidResults';
 import type { BidResponse, BidStatus, BidUpdateRequest, ValidationErrorDetail } from '@/types';
 import { registerSessionReset } from '@/lib/sessionReset';
@@ -75,6 +77,16 @@ export const MY_BID_POLL_MS = 20000;
 export type EditBidOutcome =
   | { ok: true; bid: BidResponse }
   | ({ ok: false } & JobActionFailure & { detail?: ValidationErrorDetail[] })
+  | { ok: false; kind: 'busy'; message: null };
+
+/**
+ * The result of a Withdraw Bid (POST /jobs/{job_id}/bids/{bid_id}/withdraw).
+ * A 200 is the full BidResponse, so the card follows the server's own status
+ * (WITHDRAWN) instead of assuming it.
+ */
+export type WithdrawBidOutcome =
+  | { ok: true; bid: BidResponse }
+  | ({ ok: false } & JobActionFailure)
   | { ok: false; kind: 'busy'; message: null };
 
 interface CacheEntry {
@@ -171,6 +183,9 @@ export function useMyBid(jobId: number | null, { pollMs = null, paused = false }
   const [refreshing, setRefreshing] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  /** A Withdraw Bid is in flight — the button locks and cannot double-fire. */
+  const [withdrawingBid, setWithdrawingBid] = useState(false);
+  const withdrawing = useRef(false);
   /** Set when a refresh observed a status the previous answer did not have. */
   const [changedStatus, setChangedStatus] = useState<BidStatus | null>(null);
 
@@ -393,6 +408,10 @@ export function useMyBid(jobId: number | null, { pollMs = null, paused = false }
         const { data } = await authApi.updateBid(jobId, bidId, body);
         if (!isUsableBidResponse(data)) return { ok: false, kind: 'server', message: null };
         apply({ state: 'exists', bid: data }, false);
+        // The job rows and this job's detail cache were read before the edit, so
+        // they are dropped rather than patched — the next screen agrees.
+        invalidateJobList();
+        invalidateJobDetail(jobId);
         void load('refresh');
         return { ok: true, bid: data };
       } catch (err) {
@@ -406,6 +425,39 @@ export function useMyBid(jobId: number | null, { pollMs = null, paused = false }
       } finally {
         saving.current = false;
         setSavingEdit(false);
+      }
+    },
+    [jobId, apply, load]
+  );
+
+  /**
+   * Withdraw Bid (POST /jobs/{job_id}/bids/{bid_id}/withdraw). The bid id comes
+   * from the bid the server sent, never from user input, so only this provider's
+   * own bid can be addressed. The card follows the 200's own status, then the
+   * read of /bids/mine confirms it; the jobs list is refreshed because a job row
+   * shows whether this provider has bid on it.
+   */
+  const withdrawBid = useCallback(
+    async (bidId: number): Promise<WithdrawBidOutcome> => {
+      if (withdrawing.current) return { ok: false, kind: 'busy', message: null };
+      if (jobId === null || !isValidBidId(bidId)) {
+        return { ok: false, kind: 'badrequest', message: null };
+      }
+      withdrawing.current = true;
+      setWithdrawingBid(true);
+      try {
+        const { data } = await authApi.withdrawBid(jobId, bidId);
+        if (!isUsableBidResponse(data)) return { ok: false, kind: 'server', message: null };
+        apply({ state: 'exists', bid: data }, false);
+        invalidateJobList();
+        invalidateJobDetail(jobId);
+        void load('refresh');
+        return { ok: true, bid: data };
+      } catch (err) {
+        return { ok: false, ...classifyJobActionFailure(err) };
+      } finally {
+        withdrawing.current = false;
+        setWithdrawingBid(false);
       }
     },
     [jobId, apply, load]
@@ -426,6 +478,10 @@ export function useMyBid(jobId: number | null, { pollMs = null, paused = false }
     savingEdit,
     /** PUT the edited values; the card follows the response, then a read. */
     saveEdit,
+    /** A Withdraw Bid is in flight. */
+    withdrawingBid,
+    /** POST the withdrawal; the card follows the response, then a read. */
+    withdrawBid,
     /** Pull-to-refresh / banner retry. Never blanks the screen. */
     refresh: useCallback(() => load('refresh'), [load]),
     /** Retry from the error state — behaves like the opening load. */

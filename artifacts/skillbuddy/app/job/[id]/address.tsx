@@ -1,8 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -16,17 +14,18 @@ import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAppAlert } from '@/context/AlertModalContext';
 import BackButton from '@/components/BackButton';
-import BottomSheet from '@/components/BottomSheet';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import BrandedLoader from '@/components/BrandedLoader';
 import { useJobDetail } from '@/hooks/useJobDetail';
 import { invalidateJobList } from '@/hooks/useJobList';
-import useCountries from '@/hooks/useCountries';
-import useCounties from '@/hooks/useCounties';
-import useCities from '@/hooks/useCities';
 import { authApi } from '@/services/api';
 import { firstErrorMessage } from '@/lib/jobList';
-import { resolveCoordinates } from '@/lib/coordinates';
+import PlacesAddressSearch from '@/components/PlacesAddressSearch';
+import ServiceAreaLockedFields from '@/components/ServiceAreaLockedFields';
+import AddressMapPicker from '@/components/AddressMapPicker';
+import useServiceAreaIds from '@/hooks/useServiceAreaIds';
+import useMapAvailability from '@/hooks/useMapAvailability';
+import { useAddressSelection } from '@/hooks/useAddressSelection';
 import {
   addressFieldKeyboard,
   addressFieldMaxLength,
@@ -42,32 +41,33 @@ import {
   selectCountry,
   selectCounty,
   validateJobAddress,
-  type GeoCascade,
   type JobAddressField,
 } from '@/lib/jobAddress';
-import type { AddressRegionResponse } from '@/types';
+import { houseNumberTooLong } from '@/lib/mapPin';
 
 /**
  * Add Job Address — POST /api/v1/jobs/{job_id}/address (schema JobAddressCreate).
  *
  * Reached from Job Details when the loaded job reports NO address and is
- * editable. The country → county → city cascade reuses the SAME public
- * endpoints (and hooks) as the Post-a-Job and Add-Address screens, and each
- * parent selection clears its children so a stale id can never be submitted.
+ * editable. Country / County / City are FIXED to the service area and come from
+ * useServiceAreaIds (the public geo endpoints) — the old country → county → city
+ * pickers were removed, so there is exactly ONE mechanism left.
  *
  * CREATE-ONLY: this screen never edits an existing address (that is
  * PATCH /jobs/{job_id}/address, a separate task), so it refuses to POST when
  * the job already has one — it says so and sends the user back.
  *
- * latitude/longitude are omitted: this app has no map picker and never
- * captures coordinates, and the schema allows their absence.
+ * COORDINATES come from the place picked in Google search or from the map pin
+ * (AddressMapPicker). A job address without a point is invisible to the nearby
+ * feed, so saving still requires one; without the native map the search is the
+ * only source and the screen behaves exactly as before.
  */
 export default function AddJobAddressScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { colors: c } = useTheme();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const showAlert = useAppAlert();
 
   const numericId = /^\d+$/.test(id ?? '') ? Number(id) : null;
@@ -81,24 +81,6 @@ export default function AddJobAddressScreen() {
     applyJob,
   } = useJobDetail(numericId);
 
-  const {
-    status: countriesStatus,
-    countries,
-    load: loadCountries,
-    refresh: refreshCountries,
-  } = useCountries();
-  const {
-    status: countiesStatus,
-    counties,
-    loadForCountry,
-  } = useCounties();
-  const { cities, loadForCounty } = useCities();
-
-  const [cascade, setCascade] = useState<GeoCascade>({
-    countryId: null,
-    countyId: null,
-    cityId: null,
-  });
   const [houseNumber, setHouseNumber] = useState('');
   const [streetAddress, setStreetAddress] = useState('');
   const [postalCode, setPostalCode] = useState('');
@@ -107,12 +89,28 @@ export default function AddJobAddressScreen() {
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<JobAddressField, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState<'country' | 'county' | 'city' | null>(null);
+
+  // The service area is FIXED (Tallinn only): its backend ids come from the
+  // public geo endpoints and are the ONLY source of country/county/city here
+  // (the old country → county → city pickers were removed with this change).
+  const { ids: region } = useServiceAreaIds();
+  const { selection, select, moveTo } = useAddressSelection(language);
+  const mapAvailable = useMapAvailability();
+  const [mapOpen, setMapOpen] = useState(false);
   const inFlight = useRef(false);
 
-  useEffect(() => {
-    void loadCountries();
-  }, [loadCountries]);
+  /** The pin settled: the hook applies the 30 m rule and returns the fields. */
+  const handlePinSettle = useCallback(
+    async (point: { latitude: number; longitude: number }) => {
+      const picked = await moveTo(point);
+      if (!picked || !picked.isInTallinn) return;
+      setHouseNumber((cur) => picked.fields.houseNumber || cur);
+      setStreetAddress((cur) => picked.fields.street || cur);
+      setPostalCode((cur) => picked.fields.postalCode || cur);
+      setFormattedAddress(picked.formattedAddress || '');
+    },
+    [moveTo]
+  );
 
   const clearError = (field: JobAddressField) => {
     setFieldErrors((prev) => {
@@ -123,62 +121,24 @@ export default function AddJobAddressScreen() {
     });
   };
 
-  const country = useMemo(
-    () => countries?.find((x) => x.id === cascade.countryId) ?? null,
-    [countries, cascade.countryId]
-  );
-  const county = useMemo(
-    () => counties?.find((x) => x.id === cascade.countyId) ?? null,
-    [counties, cascade.countyId]
-  );
-  const city = useMemo(
-    () => cities?.find((x) => x.id === cascade.cityId) ?? null,
-    [cities, cascade.cityId]
-  );
-
-  // Each parent selection resets its children (pure rule in lib/jobAddress) and
-  // loads the next list.
-  const handleCountry = useCallback(
-    (countryId: number) => {
-      setCascade((prev) => selectCountry(prev, countryId));
-      clearError('country_id');
-      clearError('county_id');
-      clearError('city_id');
-      void loadForCountry(countryId);
-    },
-    // clearError is stable (setState only)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [loadForCountry]
-  );
-
-  const handleCounty = useCallback(
-    (countyId: number) => {
-      setCascade((prev) => selectCounty(prev, countyId));
-      clearError('county_id');
-      clearError('city_id');
-      void loadForCounty(countyId);
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [loadForCounty]
-  );
-
-  const handleCity = useCallback((cityId: number) => {
-    setCascade((prev) => selectCity(prev, cityId));
-    clearError('city_id');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const submit = useCallback(async () => {
     if (!job || submitting || inFlight.current) return;
 
     const values = {
-      ...cascade,
+      countryId: region?.countryId ?? null,
+      countyId: region?.countyId ?? null,
+      cityId: region?.cityId ?? null,
       houseNumber,
       streetAddress,
       postalCode,
       landmark,
       formattedAddress,
     };
+
+    if (houseNumberTooLong(houseNumber)) {
+      setFieldErrors({ house_number: t('places_house_too_long') });
+      return;
+    }
 
     const validation = validateJobAddress(values);
     if (!validation.ok) {
@@ -198,14 +158,11 @@ export default function AddJobAddressScreen() {
     // the radius can ever see the job (the feed is distance-matched). Resolve
     // it from the address text (lib/coordinates) and refuse to save a job
     // address without one — with a message the user can retry.
-    const coordinates = await resolveCoordinates({
-      house_number: houseNumber,
-      street_address: streetAddress,
-      postal_code: postalCode,
-      city: city?.name ?? null,
-      county: county?.name ?? null,
-      country: country?.name ?? null,
-    });
+    // Coordinates come from the place picked in search — never from a
+    // geocode of the typed text any more.
+    const coordinates = selection
+      ? { latitude: selection.latitude, longitude: selection.longitude }
+      : null;
     if (!coordinates) {
       inFlight.current = false;
       setSubmitting(false);
@@ -217,9 +174,9 @@ export default function AddJobAddressScreen() {
     const payload = buildCreateJobAddressRequest(
       {
         ...values,
-        countryId: cascade.countryId!,
-        countyId: cascade.countyId!,
-        cityId: cascade.cityId!,
+        countryId: region!.countryId,
+        countyId: region!.countyId as number,
+        cityId: region!.cityId,
       },
       coordinates
     );
@@ -273,7 +230,7 @@ export default function AddJobAddressScreen() {
       inFlight.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [job, submitting, cascade, houseNumber, streetAddress, postalCode, landmark, formattedAddress, showAlert, t, router, refetch]);
+  }, [job, submitting, region, houseNumber, streetAddress, postalCode, landmark, formattedAddress, showAlert, t, router, refetch]);
 
   const header = (title: string) => (
     <View style={[styles.header, { backgroundColor: c.background, borderBottomColor: c.border }]}>
@@ -359,42 +316,6 @@ export default function AddJobAddressScreen() {
     );
   }
 
-  const pickerRow = (
-    field: JobAddressField,
-    labelKey: string,
-    value: string | null,
-    disabled: boolean,
-    onPress: () => void
-  ) => (
-    <View style={styles.fieldWrap}>
-      <Text style={[styles.label, { color: c.text }]}>{t(labelKey as any)}</Text>
-      <TouchableOpacity
-        style={[
-          styles.input,
-          styles.pickerInput,
-          { backgroundColor: c.input, borderColor: fieldErrors[field] ? c.destructive : c.border },
-        ]}
-        onPress={onPress}
-        disabled={disabled}
-      >
-        <Text
-          style={[
-            styles.pickerText,
-            { color: value ? c.text : c.mutedForeground },
-            disabled && styles.pickerTextDisabled,
-          ]}
-          numberOfLines={1}
-        >
-          {value ?? t('addr_c_pick')}
-        </Text>
-        <Feather name="chevron-down" size={16} color={c.mutedForeground} />
-      </TouchableOpacity>
-      {fieldErrors[field] ? (
-        <Text style={[styles.error, { color: c.destructive }]}>{fieldErrors[field]}</Text>
-      ) : null}
-    </View>
-  );
-
   const textField = (
     field: JobAddressField,
     labelKey: string,
@@ -428,28 +349,6 @@ export default function AddJobAddressScreen() {
     </View>
   );
 
-  // The picker's data source follows which level is open.
-  const pickerSource: AddressRegionResponse[] | null =
-    pickerOpen === 'country'
-      ? (countries ?? null)
-      : pickerOpen === 'county'
-        ? (counties ?? null)
-        : pickerOpen === 'city'
-          ? (cities ?? null)
-          : null;
-  const pickerLoading =
-    pickerOpen === 'country'
-      ? countriesStatus === 'loading'
-      : pickerOpen === 'county'
-        ? countiesStatus === 'loading'
-        : false;
-  const selectedId =
-    pickerOpen === 'country'
-      ? cascade.countryId
-      : pickerOpen === 'county'
-        ? cascade.countyId
-        : cascade.cityId;
-
   return (
     <View style={[styles.root, { backgroundColor: c.background, paddingTop: insets.top }]}>
       {header(t('jobaddr_title'))}
@@ -471,30 +370,38 @@ export default function AddJobAddressScreen() {
           </View>
         ) : null}
 
-        {/* country → county → city, each child cleared when its parent changes */}
-        {pickerRow('country_id', 'addr_c_country', country?.name ?? null, false, () =>
-          setPickerOpen('country')
-        )}
-        {countriesStatus === 'error' ? (
-          <TouchableOpacity onPress={() => void refreshCountries()}>
-            <Text style={[styles.error, { color: c.destructive }]}>{t('addr_c_err_geo')}</Text>
+        {/* Address search replaces the old country → county → city cascade: the
+            service area is fixed and the exact point comes from the pick or
+            from the pinned map location. */}
+        <PlacesAddressSearch
+          mode="add"
+          onSelect={async (placeId, token) => {
+            const picked = await select(placeId, token);
+            if (picked && picked.isInTallinn) {
+              setHouseNumber((cur) => picked.fields.houseNumber || cur);
+              setStreetAddress((cur) => picked.fields.street || cur);
+              setPostalCode((cur) => picked.fields.postalCode || cur);
+              setFormattedAddress(picked.formattedAddress || '');
+            }
+            return picked;
+          }}
+          onPlacePinRequest={() => (mapAvailable ? setMapOpen(true) : undefined)}
+        />
+
+        {mapAvailable ? (
+          <TouchableOpacity
+            onPress={() => setMapOpen(true)}
+            style={[styles.mapBtn, { borderColor: c.border, backgroundColor: c.card }]}
+            accessibilityRole="button"
+          >
+            <Feather name="map" size={15} color={c.primary} />
+            <Text style={[styles.mapBtnText, { color: c.primary }]}>
+              {selection ? t('places_pin_action') : t('places_pin_place')}
+            </Text>
           </TouchableOpacity>
         ) : null}
 
-        {pickerRow(
-          'county_id',
-          'addr_c_county',
-          county?.name ?? null,
-          !cascade.countryId,
-          () => setPickerOpen('county')
-        )}
-        {pickerRow(
-          'city_id',
-          'addr_c_city',
-          city?.name ?? null,
-          !cascade.countyId,
-          () => setPickerOpen('city')
-        )}
+        <ServiceAreaLockedFields />
 
         {textField('house_number', 'addr_c_house', houseNumber, setHouseNumber)}
         {textField('street_address', 'addr_c_street', streetAddress, setStreetAddress, true)}
@@ -527,55 +434,17 @@ export default function AddJobAddressScreen() {
         </TouchableOpacity>
       </KeyboardAwareScrollViewCompat>
 
-      {/* One modal, three levels — the same pattern the Post-a-Job screen uses */}
-      <BottomSheet
-        visible={pickerOpen !== null}
-        onClose={() => setPickerOpen(null)}
-        title={t(
-          (pickerOpen === 'country'
-            ? 'addr_c_country'
-            : pickerOpen === 'county'
-              ? 'addr_c_county'
-              : 'addr_c_city') as any
-        )}
-        height={560}
-      >
-        <View style={{ flex: 1 }}>
-
-            {pickerLoading ? (
-              <View style={styles.modalState}>
-                <ActivityIndicator color={c.primary} />
-              </View>
-            ) : !pickerSource || pickerSource.length === 0 ? (
-              <View style={styles.modalState}>
-                <Text style={[styles.bannerText, { color: c.mutedForeground }]}>
-                  {t('addr_c_geo_empty')}
-                </Text>
-              </View>
-            ) : (
-              <ScrollView style={styles.modalList}>
-                {pickerSource.map((option) => {
-                  const active = selectedId === option.id;
-                  return (
-                    <TouchableOpacity
-                      key={option.id}
-                      style={[styles.optionRow, { borderBottomColor: c.border }]}
-                      onPress={() => {
-                        if (pickerOpen === 'country') handleCountry(option.id);
-                        else if (pickerOpen === 'county') handleCounty(option.id);
-                        else handleCity(option.id);
-                        setPickerOpen(null);
-                      }}
-                    >
-                      <Text style={[styles.optionText, { color: c.text }]}>{option.name}</Text>
-                      {active ? <Feather name="check" size={16} color={c.primary} /> : null}
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            )}
-        </View>
-      </BottomSheet>
+      <AddressMapPicker
+        visible={mapOpen}
+        initialPoint={
+          selection ? { latitude: selection.latitude, longitude: selection.longitude } : null
+        }
+        addressText={selection?.formattedAddress ?? null}
+        outside={selection?.isInTallinn === false}
+        busy={false}
+        onSettle={handlePinSettle}
+        onClose={() => setMapOpen(false)}
+      />
     </View>
   );
 }
@@ -603,9 +472,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope_400Regular',
     fontSize: 14,
   },
-  pickerInput: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  pickerText: { fontFamily: 'Manrope_400Regular', fontSize: 14, flex: 1 },
-  pickerTextDisabled: { opacity: 0.5 },
   error: { fontFamily: 'Manrope_400Regular', fontSize: 11, marginTop: 4 },
   hint: { fontFamily: 'Manrope_400Regular', fontSize: 11, marginTop: 6, lineHeight: 16 },
   banner: {
@@ -641,26 +507,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   stateBtnText: { fontFamily: 'Manrope_600SemiBold', fontSize: 13 },
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  modalSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, maxHeight: '78%' },
-  modalHead: {
+  mapBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginTop: 12,
   },
-  modalTitle: { fontFamily: 'Manrope_700Bold', fontSize: 16 },
-  modalList: { maxHeight: 380 },
-  modalState: { padding: 32, alignItems: 'center', gap: 10 },
-  optionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-  },
-  optionText: { fontFamily: 'Manrope_500Medium', fontSize: 14 },
+  mapBtnText: { fontFamily: 'Manrope_600SemiBold', fontSize: 13 },
 });

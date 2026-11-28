@@ -137,9 +137,16 @@ function RootLayoutNav() {
           name="chat/[id]"
           options={{ headerShown: false }}
         />
-        <Stack.Screen
-          name="quote-request"
+                <Stack.Screen name="quote-request"
           options={{ headerShown: false, animation: 'slide_from_bottom' }}
+        />
+        {/* Payment flow. The result screen is a POPUP-style outcome: it fades
+            (lib/motion rule) and its gesture is disabled so a processing charge
+            cannot be swiped away mid-request. */}
+        <Stack.Screen name="payment/index" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="payment/result"
+          options={{ headerShown: false, animation: 'fade', gestureEnabled: false }}
         />
       </Stack>
       <NavigationLoaderOverlay />
