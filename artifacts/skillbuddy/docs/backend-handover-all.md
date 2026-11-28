@@ -700,3 +700,144 @@ something blocks.
 - Google sign-in and Apple sign-in.
 - Automatic liveness detection (the current face video is a manual review artifact).
 - Push notifications (reminders are in-app only today).
+
+---
+
+# Part 4 — service gallery, bidding, chat/call, change requests (gaps only)
+
+Everything below is **missing from `openapi.json` as of 2026-11-28**. Each app feature is
+built against the contract here, unit-tested with mocks, and hidden behind a flag in
+`lib/capabilities.ts` that is OFF, so nothing calls the live API today.
+
+## §19.1 Average price per service
+
+- **Current**: `GET /services` returns `price_from`, `price_to`, `price_range` only.
+- **Required**: an average the app may display on cards.
+- **Contract**: add `average_price` (decimal string) to `ServiceListResponse` and
+  `ServiceResponse`.
+- **Rule**: compute server-side over active services only; if suppressed, omit the field
+  (the app then keeps showing the real range).
+- **Tests**: field present/absent; range still correct; no average when `price_to` null.
+- **App feature**: service cards (Phase 1.2).
+
+## §19.2 Recommendation trigger on job creation
+
+- **Current**: no endpoint; `JobBidsResponse.recommended` implies scoring runs on create.
+- **Required**: confirm it is automatic. If not, provide `POST /jobs/{job_id}/recommend`
+  (idempotent) returning `{ started: true, already_running: false }`.
+- **App feature**: the "Finding the best SkillBuddies…" state (Phase 2.2).
+
+## §19.3 Saved card enforced on job creation
+
+- **Current**: no payment-method/saved-card endpoint; `PaymentMethod` is a plan enum.
+- **Required**: `GET /payment-methods` → `[{ id, brand, last4, exp_month, exp_year, is_default }]`
+  and a **server-side 422** `CARD_REQUIRED` from `POST /jobs` when the client has none.
+- **Tests**: no card → 422 and the app opens the add-card step; card added → job created.
+- **App feature**: Post Job final step (Phase 2.3).
+
+## §19.4 Urgent 12-hour rule on job creation
+
+- **Current**: `POST /jobs` accepts any `URGENT` milestone; no window validation.
+- **Required**: reject 422 `URGENT_SLOT_OUTSIDE_WINDOW` when an urgent milestone slot
+  starts later than `now + 12 h` (Europe/Tallinn, inclusive), or has already started.
+- **App rule**: `URGENT_WINDOW_HOURS = 12` in `constants/urgent.ts`.
+- **App feature**: urgent booking step (Phase 2.1).
+
+## §19.5 Chat (conversations, messages, close, unread, notification)
+
+- **Current**: none.
+- **Required**:
+  - `POST /jobs/{job_id}/conversations { provider_id }` → `{ id }` (reuse if it exists —
+    unique on `(job_id, provider_id)`).
+  - `GET /conversations` → `[{ id, job_id, job_title, other_first_name, last_message,
+    last_message_at, unread_count, closed_at }]`, newest activity first.
+  - `GET /conversations/{id}/messages?before&limit` → `[{ id, body, sender_side, kind:
+    "TEXT"|"SYSTEM", created_at }]`; `POST …/messages { body }`.
+  - `POST /conversations/{id}/close` (client only) and `…/reopen` if supported.
+- **Server rules**: before assignment only the CLIENT may create a conversation; the
+  provider may read/reply once it exists; after assignment either side may start; a
+  closed conversation is read-only.
+- **Notification**: when a client starts a chat, the provider's inbox gets
+  `"The client of <job title> wants to talk"` with the conversation id.
+- **App feature**: Phase 4 (flag `chat` OFF).
+
+## §19.6 Masked call
+
+- **Current**: none. `tel:` must not be used with a number the backend did not return.
+- **Required**: `POST /jobs/{job_id}/call { provider_id }` → `{ dial_number, expires_at }`
+  (a masked/proxy number), same role rules as chat.
+- **App feature**: call button (flag `call` OFF).
+
+## §19.7 Job change requests (time and price, separate)
+
+- **Current**: none.
+- **Required**:
+  - `POST /jobs/{job_id}/change-requests { kind: "TIME"|"PRICE", to_hours?, to_price?,
+    message? }` → one row per item.
+  - `GET /jobs/{job_id}/change-requests` → `[{ id, kind, status, from_hours, to_hours,
+    from_price, to_price, requested_by, created_at, resolved_at }]`.
+  - `POST …/{id}/accept`, `…/{id}/decline`, `…/{id}/cancel` (client).
+- **Validation**: price strictly greater, ≤ 2 decimals; hours whole, keep the day’s work
+  finished by 23:00; only PENDING may transition; expiry (e.g. 48 h) is the boss’s call.
+- **Payment**: an accepted PRICE increase must state how the extra amount is charged.
+- **App feature**: Phase 5.1 (flag `changeRequests` OFF).
+
+## §19.8 Job versions for every edit
+
+- **Current**: only `status_history` (status, note, changed_by, created_at).
+- **Required**: `GET /jobs/{job_id}/versions` → `[{ id, version, created_at, author_side,
+  description, expected_hours, final_price, days: [{ date, slots, expected_hours, note }] }]`,
+  one row per edit (client edit, accepted change request, any backend change).
+- **App feature**: Edit history + Compare (flag `jobVersions` OFF; `lib/jobDiff.ts`).
+
+## §19.9 Provider cancel of an accepted job, with a reason
+
+- **Current**: `POST /jobs/{job_id}/provider-cancel` exists; the body has no reason.
+- **Required**: accept `{ reason }` (3–255 chars, canonical English preset or free text)
+  and return any consequence text (`penalty_message`), which the app shows verbatim.
+- **App feature**: Phase 6.2 (flag `providerCancel` ON, reason UI pending).
+
+## §19.10 Feed visibility rules
+
+- **Current**: `GET /providers/me/nearby-jobs` filters by skill/distance only.
+- **Required**: exclude jobs assigned to another provider, hide them immediately, and
+  return them again when the client restarts the bidding timer; a taken job’s own bid
+  must read `REJECTED` with `rejection_reason = "CLIENT_SELECTED_ANOTHER"`.
+- **App feature**: Phase 6.3 (existing 30 s/focus refresh; backend is authoritative).
+
+## §19.11 Points value and rounding
+
+- **Confirmed in the app**: 1 point = €0.10, cents → points HALF-UP to whole points
+  (`constants/pricing.ts`). Invoice/ledger payloads should state `points_equivalent` so
+  the app never has to derive a payable figure from points.
+
+## Message for Zeyshan (copy-paste)
+
+> Hi Zeyshan — Part 4 audit of the live OpenAPI. The app is already built against these
+> but every one is hidden behind a flag because the endpoint is missing:
+> 1) `average_price` on service responses (cards must show a real average, not one we invent);
+> 2) confirmation that recommendation scoring runs automatically on job creation;
+> 3) saved-card endpoint + a server-side `CARD_REQUIRED` on `POST /jobs`;
+> 4) a 422 on urgent jobs whose slot starts later than 12 h from now (Europe/Tallinn);
+> 5) chat: conversations/messages/close/unread + the inbox notification when a client
+>    starts a chat, with the who-may-start rules (client only before assignment);
+> 6) a masked-call session endpoint (`POST /jobs/{id}/call` → proxy number);
+> 7) change requests: separate TIME and PRICE rows, per-request accept/decline, and how the
+>    extra payment is charged;
+> 8) `GET /jobs/{id}/versions` returning the full day/slot/hours/price snapshot per edit;
+> 9) `reason` on provider-cancel and the consequence text (we show only what you return);
+> 10) feed visibility: hide jobs assigned to another provider, return them when the timer
+>     restarts, and mark the losing bids `REJECTED` with `CLIENT_SELECTED_ANOTHER`.
+>
+> Full contracts (payloads, validation, tests) are in `docs/backend-handover-all.md` §19.
+> Also: 1 credit point = €0.10, rounded half-up — please include `points_equivalent` on
+> invoice/ledger rows.
+
+## Part 4 — open questions for the boss
+
+- The "Decisions" section with the new cancellation-fee rules has not been received.
+- May providers see the full street address before assignment?
+- Source of the "average price" (server-computed field vs none).
+- Should ledger/payout rows show points next to EUR?
+- Where "Decline" lives after View Profile | Chat | Accept Bid.
+- Expiry of pending change requests and the extra-payment handling.

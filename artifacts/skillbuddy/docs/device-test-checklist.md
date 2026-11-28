@@ -179,3 +179,52 @@ Test on one Android 12+ phone in **light** and **dark** mode, German or English 
 - [ ] Payment flow: card list uses masked numbers only.
 - [ ] Kill and reopen the app: session persists, no remount loop.
 - [ ] Light/dark switch: every screen above stays readable (text contrast, borders).
+
+## 15. Part 4 — prices, urgent slots, bidding, chat, changes, provider end
+
+> None of this was visually tested: no device or emulator was available.
+
+### Dual prices (EUR + points)
+- [ ] Service card: `€30.00` and `300 pts` (not 30 pts); stacked/inline/compact all legible.
+- [ ] German/Estonian/Latvian/Lithuanian device: `30,00 €`-style formatting, no `NaN`, no blank.
+- [ ] A range (`€30.00/h – €60.00/h · 300 – 600 pts/h`) never shows an invented average.
+- [ ] Zero and negative (deduction) amounts keep their sign.
+
+### Urgent 12-hour slots
+- [ ] Urgent job: only slots starting within 12 h are tappable; the boundary slot at exactly 12 h is allowed.
+- [ ] A slot that already started shows "Already started".
+- [ ] Before 23:00, Anytime is available; after 23:00 it is not.
+- [ ] No urgent slot at all → "No urgent slots are available right now" + switch to Regular.
+- [ ] "Tomorrow" disabled with a hint when nothing tomorrow starts within 12 h.
+
+### Saved-card gate
+- [ ] No card: submitting opens the "Add a payment card" popup, form state is preserved.
+- [ ] After adding the card the same step submits.
+- [ ] Removing the card later blocks again.
+
+### Bidding (client)
+- [ ] First three bids follow the backend order (`total_score`, ties by `created_at`), "Recommended" badge.
+- [ ] "See all offers (N)" opens the ranked list; filters (price/rating/distance/badges/favourites) apply.
+- [ ] Active-filter chips + "Clear all" + result count.
+- [ ] Scrolled down: a new bid shows a "1 new bid, tap to update" pill, no jump.
+- [ ] Opening a profile/chat and coming back keeps scroll and filters.
+- [ ] Zero bids after the timer: "No bids received"; "Reopen timer" works, "Restarts used 3 of 3" disables it.
+
+### Chat and call
+- [ ] Before assignment the pilot sees the note and no chat/call button.
+- [ ] Client starts a chat from a bid card; the pilot can reply; the conversation is not duplicated.
+- [ ] Inbox shows job title + first name + last message + unread badge, newest first.
+- [ ] Client closes: read-only, "Closed" filter, pilot sees "Chat closed".
+- [ ] Kill/return to the app: polling stops when the chat is not focused.
+
+### Change requests and edit history
+- [ ] Time and price requests appear as separate cards; accepting one leaves the other pending.
+- [ ] Price must be greater, max 2 decimals; hours keep the day’s work before 23:00.
+- [ ] Client can cancel a pending request; history shows who/when/from → to/status.
+- [ ] Compare shows original vs edited, changed values highlighted, "Changes only" toggle.
+
+### Provider end
+- [ ] Client card on job details/place-bid opens the client profile; hidden on 404/403.
+- [ ] Cancel accepted job: button disabled until a valid reason; "Other" requires 3–255 chars with counter.
+- [ ] Job taken by another pilot disappears from the feed and reappears after a timer restart.
+- [ ] Opening a 404/409 job shows "This job is no longer available" and goes back.
