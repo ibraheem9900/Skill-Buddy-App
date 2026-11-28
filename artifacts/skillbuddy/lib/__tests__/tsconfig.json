@@ -20,6 +20,7 @@
   },
   "files": [
     "./node-shims.d.ts",
+    "./round7Part4.test.ts",
     "./bidsAdapter.test.ts",
     "./apiUnits.test.ts",
     "./apiErrors.test.ts",
