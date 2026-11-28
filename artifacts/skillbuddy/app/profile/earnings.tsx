@@ -40,13 +40,18 @@ import BackButton from '@/components/BackButton';
 import EmptyState from '@/components/EmptyState';
 import {
   buildEarningsSummary,
-  canGoToNextWeek,
+  centsOf,
   formatEarnings,
-  shiftWeek,
   transactionsInWeek,
   weekLabel,
-  weekStartOf,
 } from '@/lib/earnings';
+import { payoutSummary } from '@/lib/payouts';
+import { signedEuro } from '@/lib/walletCategories';
+import {
+  canGoToNextTallinnWeek,
+  shiftTallinnWeek,
+  tallinnWeekStart,
+} from '@/lib/tallinnWeek';
 import type { ProviderWalletTransactionType } from '@/types';
 
 const TX_LABEL: Record<ProviderWalletTransactionType, TranslationKey> = {
@@ -77,7 +82,9 @@ export default function EarningsScreen() {
   const wallet = useProviderWallet();
 
   const now = Date.now();
-  const [weekStart, setWeekStart] = useState(() => weekStartOf(now));
+  // Weeks are Monday–Sunday in Europe/Tallinn (the payout calendar), not the
+  // device's timezone.
+  const [weekStart, setWeekStart] = useState(() => tallinnWeekStart(now));
 
   useEffect(() => {
     if (user) void wallet.load();
@@ -89,6 +96,7 @@ export default function EarningsScreen() {
 
   const available = wallet.wallet?.available_balance;
   const held = wallet.wallet?.held_balance;
+  const payout = useMemo(() => payoutSummary(wallet.wallet, wallet.transactions), [wallet.wallet, wallet.transactions]);
 
   const summary = useMemo(
     () => buildEarningsSummary(wallet.transactions, weekStart),
@@ -134,10 +142,35 @@ export default function EarningsScreen() {
           </View>
         </View>
 
+        {/* Part 3 — the three earning cards. Each is REAL or honestly absent:
+            pending = wallet.held_balance; completed payouts and the payout
+            schedule have no type/endpoint yet. */}
+        <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+          <Text style={[styles.figureLabel, { color: c.mutedForeground }]}>{t('earnings_pending')}</Text>
+          <Text style={[styles.cardValue, { color: payout.pendingCents === null ? c.mutedForeground : c.text }]}>
+            {payout.pendingCents === null ? t('earnings_not_available') : signedEuro(payout.pendingCents)}
+          </Text>
+          <Text style={[styles.note, { color: c.mutedForeground }]}>{t('earnings_pending_note')}</Text>
+          <Text style={[styles.note, { color: c.mutedForeground }]}>{t('earnings_pending_jobs_na')}</Text>
+        </View>
+
+        <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+          <Text style={[styles.figureLabel, { color: c.mutedForeground }]}>{t('earnings_completed')}</Text>
+          <Text style={[styles.cardValue, { color: payout.completedCents === null ? c.mutedForeground : c.text }]}>
+            {payout.completedCents === null ? t('earnings_not_available') : signedEuro(payout.completedCents)}
+          </Text>
+        </View>
+
+        <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
+          <Text style={[styles.figureLabel, { color: c.mutedForeground }]}>{t('earnings_schedule')}</Text>
+          <Text style={[styles.cardValue, { color: c.mutedForeground }]}>{t('earnings_not_available')}</Text>
+          <Text style={[styles.note, { color: c.mutedForeground }]}>{t('earnings_schedule_na')}</Text>
+        </View>
+
         {/* Week navigator: the real week the figures below describe. */}
         <View style={[styles.weekRow, { backgroundColor: c.card, borderColor: c.border }]}>
           <TouchableOpacity
-            onPress={() => setWeekStart((value) => shiftWeek(value, -1))}
+            onPress={() => setWeekStart((value) => shiftTallinnWeek(value, -1))}
             hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel={t('earnings_week_prev')}
@@ -147,22 +180,22 @@ export default function EarningsScreen() {
           <View style={{ alignItems: 'center' }}>
             <Text style={[styles.weekLabel, { color: c.text }]}>{label}</Text>
             <Text style={[styles.weekHint, { color: c.mutedForeground }]}>
-              {weekStart === weekStartOf(now) ? t('earnings_week_this') : t('earnings_week_period')}
+              {weekStart === tallinnWeekStart(now) ? t('earnings_week_this') : t('earnings_week_period')}
             </Text>
           </View>
           <TouchableOpacity
             onPress={() => {
-              if (canGoToNextWeek(weekStart, now)) setWeekStart((value) => shiftWeek(value, 1));
+              if (canGoToNextTallinnWeek(weekStart, now)) setWeekStart((value) => shiftTallinnWeek(value, 1));
             }}
             hitSlop={10}
-            disabled={!canGoToNextWeek(weekStart, now)}
+            disabled={!canGoToNextTallinnWeek(weekStart, now)}
             accessibilityRole="button"
             accessibilityLabel={t('earnings_week_next')}
           >
             <Feather
               name="chevron-right"
               size={18}
-              color={canGoToNextWeek(weekStart, now) ? c.primary : c.mutedForeground}
+              color={canGoToNextTallinnWeek(weekStart, now) ? c.primary : c.mutedForeground}
             />
           </TouchableOpacity>
         </View>
@@ -297,6 +330,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: 16, borderWidth: 1, padding: 16 },
   cardTitle: { fontFamily: 'Manrope_700Bold', fontSize: 15 },
   cardBody: { fontFamily: 'Manrope_400Regular', fontSize: 12.5, lineHeight: 18, marginTop: 6 },
+  cardValue: { fontFamily: 'Manrope_700Bold', fontSize: 22, marginTop: 4 },
   figureRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

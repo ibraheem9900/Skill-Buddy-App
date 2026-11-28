@@ -29,6 +29,12 @@ import { resolveJobStatus } from '@/lib/jobStatus';
 import useJobList from '@/hooks/useJobList';
 import useJobHistory from '@/hooks/useJobHistory';
 import {
+  HISTORY_FILTERS,
+  filterHistoryRows,
+  summarizeHistory,
+  type HistoryFilter,
+} from '@/lib/jobHistory';
+import {
   DEFAULT_JOB_SORT,
   hasDistanceData,
   sortJobs,
@@ -131,6 +137,13 @@ function JobsScreen() {
   /** Client: Active jobs (GET /jobs) or finished jobs (per-status reads). */
   const [clientView, setClientView] = useState<'active' | 'history'>('active');
   const history = useJobHistory(!providerMode && clientView === 'history');
+  /** Part 3 — the documented default is "Successful" (Approved + Closed). */
+  const [historyFilter, setHistoryFilter] = useState<HistoryFilter>('successful');
+  const historyRows = useMemo(
+    () => filterHistoryRows(history.jobs, historyFilter),
+    [history.jobs, historyFilter]
+  );
+  const historySummary = useMemo(() => summarizeHistory(history.jobs, historyFilter), [history.jobs, historyFilter]);
 
   const {
     status,
@@ -512,7 +525,7 @@ function JobsScreen() {
 
           {clientView === 'history' ? (
             <FlatList
-              data={history.jobs}
+              data={historyRows}
               keyExtractor={(job) => `h-${job.id}`}
               contentContainerStyle={{
                 padding: 20,
@@ -536,13 +549,57 @@ function JobsScreen() {
                 if (history.hasMore) void history.loadMore();
               }}
               ListHeaderComponent={
-                history.status === 'error' ? (
-                  <TouchableOpacity onPress={history.retry} style={{ paddingBottom: 10 }}>
+                <View style={{ paddingBottom: 12, gap: 8 }}>
+                  {/* Four chips, "Successful" first because it is the default. */}
+                  <View style={styles.filterRow}>
+                    {HISTORY_FILTERS.map((key) => {
+                      const active = historyFilter === key;
+                      return (
+                        <TouchableOpacity
+                          key={key}
+                          style={[styles.chip, { backgroundColor: active ? c.primary : c.muted }]}
+                          onPress={() => setHistoryFilter(key)}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                        >
+                          <Text
+                            style={[
+                              styles.chipText,
+                              { color: active ? c.primaryForeground : c.mutedForeground },
+                            ]}
+                          >
+                            {t(
+                              key === 'successful'
+                                ? 'hist_filter_successful'
+                                : key === 'all'
+                                  ? 'hist_filter_all'
+                                  : key === 'cancelled'
+                                    ? 'hist_filter_cancelled'
+                                    : 'hist_filter_expired'
+                            )}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  {/* Count only: GET /jobs sends no per-row amount, so a
+                      "total spent" figure would be invented. */}
+                  {historyFilter === 'successful' && historySummary.count > 0 ? (
                     <Text style={[styles.footerText, { color: c.mutedForeground }]}>
-                      {t('history_error')} · {t('jobs_retry')}
+                      {t('hist_count_successful', { n: historySummary.count })}
                     </Text>
-                  </TouchableOpacity>
-                ) : null
+                  ) : null}
+                  {historyFilter === 'expired' ? (
+                    <Text style={[styles.footerText, { color: c.mutedForeground }]}>{t('hist_expired_na')}</Text>
+                  ) : null}
+                  {history.status === 'error' ? (
+                    <TouchableOpacity onPress={history.retry} accessibilityRole="button">
+                      <Text style={[styles.footerText, { color: c.mutedForeground }]}>
+                        {t('history_error')} · {t('jobs_retry')}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
               }
               ListFooterComponent={
                 history.loadingMore ? (

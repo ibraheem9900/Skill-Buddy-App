@@ -1,5 +1,13 @@
-import React from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
@@ -7,41 +15,105 @@ import { useLanguage, type TranslationKey } from '@/context/LanguageContext';
 import { useRole } from '@/context/RoleContext';
 import { useAuth } from '@/context/AuthContext';
 import { useCreditWallet, useProviderWallet } from '@/hooks/useWallet';
-import { formatAmountSpent, useClientProfile } from '@/hooks/useClientProfile';
+import { useClientProfile } from '@/hooks/useClientProfile';
 import BackButton from '@/components/BackButton';
 import EmptyState from '@/components/EmptyState';
-import type { CreditTransactionType, ProviderWalletTransactionType } from '@/types';
+import { centsOf } from '@/lib/earnings';
+import {
+  creditRowsInCategory,
+  providerCategoryTotal,
+  providerRowsInCategory,
+  rowJobId,
+  signedEuro,
+  type WalletRowLike,
+} from '@/lib/walletCategories';
+import { groupByTallinnWeek, payoutSummary } from '@/lib/payouts';
+import { tallinnWeekStart } from '@/lib/tallinnWeek';
+import { pointsToCents, signedPoints, sumPoints } from '@/lib/creditPoints';
 
 /**
- * Wallet screen — REAL data only.
+ * Wallet — REAL data only, split into the segments the product asks for.
  *
- *   PROVIDER → GET /api/v1/wallet/provider (balance + escrow/adjustment
- *              transactions; money amounts are decimal STRINGS per the schema)
- *   CLIENT   → GET /api/v1/wallet/credits (point balance + transactions) and
- *              GET /api/v1/clients/profile (total spent)
+ * PILOT  (GET /api/v1/wallet/provider): Overview · Credits · Deductions ·
+ *        Refunds · Payouts. Only three transaction types exist
+ *        (ESCROW_RELEASE, CANCELLATION_COMPENSATION, ADJUSTMENT), so Credits is
+ *        real, Deductions and Refunds have no type to read and Payouts has no
+ *        endpoint: those three show "Not available yet", never €0.00.
+ * CLIENT (GET /api/v1/wallet/credits): Points · Due payments · Instalments ·
+ *        Refunds. EARNED/REDEEMED/REFUND are real; cross-job dues and a
+ *        per-job instalment list have no endpoint, so they stay honest notes.
  *
- * The previous hardcoded summary/breakdown/card rows (fixed euro figures and a
- * fabricated IBAN / masked card) were removed with the mock data. Payment
- * methods and payout details have no endpoints yet, so that section is gone
- * rather than invented.
+ * MONEY: every figure is summed in integer cents (lib/walletCategories,
+ * lib/payouts). Weeks are Monday–Sunday in Europe/Tallinn.
+ *
+ * PAGING: the wallet endpoints take no limit/offset (verified in openapi.json),
+ * so a list is windowed client-side — 20 real rows, then "show more". Nothing is
+ * fetched twice and nothing is invented.
  */
-const PROVIDER_TX_LABEL: Record<ProviderWalletTransactionType, TranslationKey> = {
-  ESCROW_RELEASE: 'wallet_tx_escrow_release',
-  CANCELLATION_COMPENSATION: 'earnings_tx_compensation',
-  ADJUSTMENT: 'wallet_tx_adjustment',
-};
 
-const CREDIT_TX_LABEL: Record<CreditTransactionType, TranslationKey> = {
-  EARNED: 'credit_tx_earned',
-  REDEEMED: 'credit_tx_redeemed',
-  REFUND: 'credit_tx_refund',
-  ADJUSTMENT: 'credit_tx_adjustment',
-};
+const PAGE = 20;
 
-/** Decimal STRING (or number) → fixed 2-decimal money string. */
-function formatMoney(value: string | number | null | undefined): string {
-  const n = Number(value ?? 0);
-  return Number.isFinite(n) ? n.toFixed(2) : '0.00';
+type PilotTab = 'overview' | 'credits' | 'deductions' | 'refunds' | 'payouts';
+type ClientTab = 'points' | 'dues' | 'instalments' | 'refunds';
+
+const PILOT_TABS: { key: PilotTab; label: TranslationKey }[] = [
+  { key: 'overview', label: 'pwallet_overview' },
+  { key: 'credits', label: 'pwallet_credits' },
+  { key: 'deductions', label: 'pwallet_deductions' },
+  { key: 'refunds', label: 'pwallet_refunds' },
+  { key: 'payouts', label: 'pwallet_payouts' },
+];
+
+const CLIENT_TABS: { key: ClientTab; label: TranslationKey }[] = [
+  { key: 'points', label: 'cwallet_points' },
+  { key: 'dues', label: 'cwallet_dues' },
+  { key: 'instalments', label: 'cwallet_instalments' },
+  { key: 'refunds', label: 'cwallet_refunds' },
+];
+
+/** A transaction row that renders the same way in every list. */
+function Row({
+  title,
+  meta,
+  amount,
+  positive,
+  tone,
+}: {
+  title: string;
+  meta: string;
+  amount: string;
+  positive: boolean;
+  tone: string;
+}) {
+  const { colors: c } = useTheme();
+  return (
+    <View style={[styles.txRow, { borderBottomColor: c.border }]}>
+      <View style={[styles.txIcon, { backgroundColor: positive ? c.successLight : c.destructiveLight }]}>
+        <Feather name={positive ? 'plus' : 'minus'} size={13} color={positive ? c.success : c.destructive} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.txTitle, { color: c.text }]} numberOfLines={2}>
+          {title}
+        </Text>
+        <Text style={[styles.txMeta, { color: c.mutedForeground }]}>{meta}</Text>
+      </View>
+      <Text style={[styles.txAmount, { color: tone }]}>{amount}</Text>
+    </View>
+  );
+}
+
+/** Shared header for a segment: title + optional total + note. */
+function SegmentHeader({ title, total, note }: { title: string; total?: string; note?: string }) {
+  const { colors: c } = useTheme();
+  return (
+    <View style={{ gap: 4, marginBottom: 10 }}>
+      <View style={styles.segmentHeadRow}>
+        <Text style={[styles.segmentTitle, { color: c.text }]}>{title}</Text>
+        {total ? <Text style={[styles.segmentTotal, { color: c.text }]}>{total}</Text> : null}
+      </View>
+      {note ? <Text style={[styles.segmentNote, { color: c.mutedForeground }]}>{note}</Text> : null}
+    </View>
+  );
 }
 
 export default function WalletScreen() {
@@ -56,6 +128,10 @@ export default function WalletScreen() {
   const creditWallet = useCreditWallet();
   const clientStats = useClientProfile();
 
+  const [pilotTab, setPilotTab] = useState<PilotTab>('overview');
+  const [clientTab, setClientTab] = useState<ClientTab>('points');
+  const [visible, setVisible] = useState(PAGE);
+
   React.useEffect(() => {
     if (!user) return;
     if (isProvider) void providerWallet.load();
@@ -63,12 +139,291 @@ export default function WalletScreen() {
       void creditWallet.load();
       void clientStats.load();
     }
-    // Load the active role's wallet; hooks are session-cached so switching
-    // roles back and forth does not re-fetch.
+    // Hooks are session-cached; switching roles does not re-fetch.
   }, [user, isProvider, providerWallet.load, creditWallet.load, clientStats.load]);
 
+  React.useEffect(() => setVisible(PAGE), [pilotTab, clientTab]);
+
   const status = isProvider ? providerWallet.status : creditWallet.status;
-  const totalSpent = formatAmountSpent(clientStats.profile?.total_amount_spent);
+  const loading = status === 'loading';
+  const errored = status === 'error';
+
+  const refresh = () => {
+    if (isProvider) void providerWallet.refresh();
+    else void creditWallet.refresh();
+  };
+
+  const providerRows = providerWallet.transactions as unknown as WalletRowLike[];
+  const creditRows = creditWallet.transactions as unknown as WalletRowLike[];
+
+  const weekStart = useMemo(() => tallinnWeekStart(Date.now()), []);
+  const weekEnd = useMemo(() => weekStart + 7 * 86_400_000, []);
+
+  const inThisWeek = (row: WalletRowLike) => {
+    const ms = row.created_at ? Date.parse(row.created_at) : NaN;
+    return Number.isFinite(ms) && ms >= weekStart && ms < weekEnd;
+  };
+
+  const payouts = useMemo(() => payoutSummary(providerWallet.wallet, providerRows), [providerWallet.wallet, providerRows]);
+  const creditsRows = useMemo(() => providerRowsInCategory(providerRows, 'cancellation_credit'), [providerRows]);
+  const creditsTotal = useMemo(
+    () => providerCategoryTotal(creditsRows.filter(inThisWeek), 'cancellation_credit', true),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [creditsRows, weekStart]
+  );
+  const payoutGroups = useMemo(() => groupByTallinnWeek(providerRowsInCategory(providerRows, 'payout')), [providerRows]);
+
+  const refundedPoints = useMemo(() => creditRowsInCategory(creditRows, 'refunded'), [creditRows]);
+  const earnedPoints = useMemo(() => creditRowsInCategory(creditRows, 'earned'), [creditRows]);
+  const redeemedPoints = useMemo(() => creditRowsInCategory(creditRows, 'redeemed'), [creditRows]);
+
+  const tabs = isProvider ? PILOT_TABS : CLIENT_TABS;
+  const activeTab = isProvider ? pilotTab : clientTab;
+
+  const selectTab = (key: string) => {
+    if (isProvider) setPilotTab(key as PilotTab);
+    else setClientTab(key as ClientTab);
+  };
+
+  const windowed = <T,>(rows: T[]): T[] => rows.slice(0, visible);
+
+  const showMoreButton = (count: number) =>
+    count > visible ? (
+      <TouchableOpacity
+        style={[styles.more, { borderColor: c.border }]}
+        onPress={() => setVisible((value) => value + PAGE)}
+        accessibilityRole="button"
+      >
+        <Text style={[styles.moreText, { color: c.primary }]}>{t('p3_total')} ({count})</Text>
+      </TouchableOpacity>
+    ) : null;
+
+  const emptyOrUnavailable = (available: boolean, note: string) =>
+    available ? (
+      <EmptyState icon="inbox" title={t('p3_no_records')} subtitle={note} />
+    ) : (
+      <View style={[styles.unavailable, { backgroundColor: c.muted, borderColor: c.border }]}>
+        <Feather name="info" size={15} color={c.mutedForeground} />
+        <Text style={[styles.unavailableText, { color: c.text }]}>{t('p3_not_available')}</Text>
+        <Text style={[styles.segmentNote, { color: c.mutedForeground }]}>{note}</Text>
+      </View>
+    );
+
+  /* ── provider segments ─────────────────────────────────────────────────── */
+
+  const overview = (
+    <View style={{ gap: 14 }}>
+      <View style={[styles.hero, { backgroundColor: c.heroCard }]}>
+        <Text style={styles.heroLabel}>{t('wallet_earnings')}</Text>
+        {loading ? (
+          <ActivityIndicator color="#FFF" style={{ marginVertical: 12 }} />
+        ) : (
+          <Text style={styles.heroValue}>{signedEuro(payouts.balanceCents ?? centsOf(providerWallet.balance))}</Text>
+        )}
+        <View style={styles.heroRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroSub}>{t('pwallet_available')}</Text>
+            <Text style={styles.heroSubValue}>{signedEuro(payouts.availableCents)}</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroSub}>{t('pwallet_on_hold')}</Text>
+            <Text style={styles.heroSubValue}>{signedEuro(payouts.pendingCents)}</Text>
+          </View>
+        </View>
+      </View>
+
+      <SegmentHeader title={t('pwallet_recent')} />
+      {providerRows.length === 0 && !loading ? (
+        <EmptyState icon="credit-card" title={t('p3_no_records')} subtitle={t('wallet_no_transactions_sub')} />
+      ) : (
+        windowed(providerRows).map((row) => {
+          const cents = centsOf(row.amount);
+          return (
+            <Row
+              key={String(row.id)}
+              title={row.description || String(row.transaction_type ?? '')}
+              meta={row.created_at ? new Date(row.created_at).toLocaleDateString() : ''}
+              amount={signedEuro(cents)}
+              positive={(cents ?? 0) >= 0}
+              tone={(cents ?? 0) >= 0 ? c.success : c.destructive}
+            />
+          );
+        })
+      )}
+      {showMoreButton(providerRows.length)}
+    </View>
+  );
+
+  const credits = (
+    <View>
+      <SegmentHeader
+        title={t('pwallet_credits_title')}
+        total={creditsTotal.cents === null ? undefined : signedEuro(creditsTotal.cents)}
+        note={t('pwallet_credits_note')}
+      />
+      {creditsRows.length === 0 ? (
+        emptyOrUnavailable(true, t('wallet_no_transactions_sub'))
+      ) : (
+        windowed(creditsRows).map((row) => {
+          const cents = centsOf(row.amount);
+          const jobId = rowJobId(row);
+          return (
+            <Row
+              key={String(row.id)}
+              title={row.description || t('pwallet_credits')}
+              meta={[
+                row.created_at ? new Date(row.created_at).toLocaleDateString() : '',
+                jobId !== null ? t('p3_job_ref', { id: jobId }) : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              amount={signedEuro(cents)}
+              positive={(cents ?? 0) >= 0}
+              tone={(cents ?? 0) >= 0 ? c.success : c.destructive}
+            />
+          );
+        })
+      )}
+      {showMoreButton(creditsRows.length)}
+    </View>
+  );
+
+  const pilotDeductions = (
+    <View>
+      <SegmentHeader title={t('pwallet_deductions_title')} note={t('pwallet_deductions_note')} />
+      {emptyOrUnavailable(false, t('pwallet_deductions_note'))}
+    </View>
+  );
+
+  const pilotRefunds = (
+    <View>
+      <SegmentHeader title={t('pwallet_refunds_title')} note={t('pwallet_refunds_note')} />
+      {emptyOrUnavailable(false, t('pwallet_refunds_note'))}
+    </View>
+  );
+
+  const payoutsSegment = (
+    <View>
+      <SegmentHeader
+        title={t('pwallet_payouts_title')}
+        total={payouts.completedCents === null ? undefined : signedEuro(payouts.completedCents)}
+        note={t('pwallet_payouts_note')}
+      />
+      {payoutGroups.length === 0 ? (
+        emptyOrUnavailable(false, t('pwallet_payouts_note'))
+      ) : (
+        payoutGroups.map((group) => (
+          <View key={group.weekKey} style={[styles.weekGroup, { borderColor: c.border }]}>
+            <Text style={[styles.weekTitle, { color: c.text }]}>
+              {t('p3_this_week')} · {group.weekKey}
+            </Text>
+            <Text style={[styles.segmentTotal, { color: c.text }]}>{signedEuro(group.totalCents)}</Text>
+          </View>
+        ))
+      )}
+    </View>
+  );
+
+  /* ── client segments ───────────────────────────────────────────────────── */
+
+  const pointsSegment = (
+    <View>
+      <SegmentHeader
+        title={t('cwallet_points')}
+        total={String(creditWallet.balance)}
+        note={t('credit_earn_note')}
+      />
+      {[
+        { key: 'earned', rows: earnedPoints, label: t('cwallet_earned'), positive: true },
+        { key: 'redeemed', rows: redeemedPoints, label: t('cwallet_redeemed'), positive: false },
+        { key: 'refunded', rows: refundedPoints, label: t('cwallet_refunded'), positive: true },
+      ].map((group) => (
+        <View key={group.key} style={{ marginBottom: 12 }}>
+          <Text style={[styles.groupTitle, { color: c.mutedForeground }]}>
+            {group.label} · {signedPoints(sumPoints(group.rows))}
+          </Text>
+          {group.rows.length === 0 ? (
+            <Text style={[styles.segmentNote, { color: c.mutedForeground }]}>{t('p3_no_records')}</Text>
+          ) : (
+            windowed(group.rows).map((row) => {
+              const points = typeof row.points === 'number' ? row.points : null;
+              const eur = pointsToCents(points);
+              const jobId = rowJobId(row);
+              return (
+                <Row
+                  key={`${group.key}-${String(row.id)}`}
+                  title={row.description || group.label}
+                  meta={[
+                    row.created_at ? new Date(row.created_at).toLocaleDateString() : '',
+                    jobId !== null ? t('p3_job_ref', { id: jobId }) : '',
+                    eur === null ? '' : t('cwallet_points_eur', { eur: `€${(eur / 100).toFixed(2)}` }),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  amount={signedPoints(points)}
+                  positive={group.positive}
+                  tone={group.positive ? c.success : c.destructive}
+                />
+              );
+            })
+          )}
+        </View>
+      ))}
+    </View>
+  );
+
+  const duesSegment = (
+    <View>
+      <SegmentHeader title={t('cwallet_dues')} note={t('cwallet_dues_na')} />
+      {emptyOrUnavailable(false, t('cwallet_dues_na'))}
+    </View>
+  );
+
+  const instalmentsSegment = (
+    <View>
+      <SegmentHeader title={t('cwallet_instalments')} note={t('cwallet_instalments_note')} />
+      {emptyOrUnavailable(false, t('cwallet_instalments_na'))}
+    </View>
+  );
+
+  const clientRefunds = (
+    <View>
+      <SegmentHeader title={t('cwallet_refunds')} note={t('cwallet_refunds_na')} />
+      {refundedPoints.length === 0 ? (
+        emptyOrUnavailable(false, t('cwallet_refunds_na'))
+      ) : (
+        windowed(refundedPoints).map((row) => (
+          <Row
+            key={String(row.id)}
+            title={row.description || t('cwallet_refunded')}
+            meta={row.created_at ? new Date(row.created_at).toLocaleDateString() : ''}
+            amount={signedPoints(typeof row.points === 'number' ? row.points : null)}
+            positive
+            tone={c.success}
+          />
+        ))
+      )}
+      {showMoreButton(refundedPoints.length)}
+    </View>
+  );
+
+  const body = isProvider
+    ? pilotTab === 'overview'
+      ? overview
+      : pilotTab === 'credits'
+        ? credits
+        : pilotTab === 'deductions'
+          ? pilotDeductions
+          : pilotTab === 'refunds'
+            ? pilotRefunds
+            : payoutsSegment
+    : clientTab === 'points'
+      ? pointsSegment
+      : clientTab === 'dues'
+        ? duesSegment
+        : clientTab === 'instalments'
+          ? instalmentsSegment
+          : clientRefunds;
 
   return (
     <View style={[styles.root, { backgroundColor: c.background, paddingTop: insets.top }]}>
@@ -80,118 +435,52 @@ export default function WalletScreen() {
         <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-        <View style={[styles.summaryCard, { backgroundColor: c.heroCard }]}>
-          <Text style={styles.summaryLabel}>
-            {isProvider ? t('wallet_total_earned') : t('profile_credit_points')}
-          </Text>
-          {status === 'loading' ? (
-            <ActivityIndicator color="#FFF" style={{ marginVertical: 12 }} />
-          ) : (
-            <Text style={styles.summaryValue}>
-              {isProvider ? `€${formatMoney(providerWallet.balance)}` : creditWallet.balance}
-            </Text>
-          )}
-          {!isProvider ? (
-            <View style={styles.summaryRow}>
-              <Text style={styles.summarySub}>{t('cstat_spent')}</Text>
-              <Text style={styles.summarySubValue}>{totalSpent}</Text>
-            </View>
-          ) : null}
-        </View>
-
-        {status === 'error' ? (
-          <View style={{ marginTop: 14 }}>
-            <Text style={[styles.txMeta, { color: c.destructive }]}>{t('services_load_error')}</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.tabs}
+        style={{ flexGrow: 0 }}
+      >
+        {tabs.map((tab) => {
+          const active = activeTab === tab.key;
+          return (
             <TouchableOpacity
-              onPress={() => (isProvider ? void providerWallet.refresh() : void creditWallet.refresh())}
-              hitSlop={6}
+              key={tab.key}
+              onPress={() => selectTab(tab.key)}
+              style={[
+                styles.tab,
+                { borderColor: active ? c.primary : c.border, backgroundColor: active ? c.primaryLight : c.card },
+              ]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
             >
-              <Text style={[styles.txMeta, { color: c.primary }]}>{t('cats_retry')}</Text>
+              <Text style={[styles.tabText, { color: active ? c.primary : c.mutedForeground }]}>{t(tab.label)}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 40, paddingTop: 6 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={false} onRefresh={refresh} tintColor={c.primary} colors={[c.primary]} />
+        }
+      >
+        {errored ? (
+          <View style={[styles.unavailable, { backgroundColor: c.muted, borderColor: c.destructive }]}>
+            <Feather name="alert-circle" size={15} color={c.destructive} />
+            <Text style={[styles.unavailableText, { color: c.destructive }]}>{t('p3_load_error')}</Text>
+            <TouchableOpacity onPress={refresh} accessibilityRole="button">
+              <Text style={[styles.moreText, { color: c.primary }]}>{t('p3_retry')}</Text>
             </TouchableOpacity>
           </View>
         ) : null}
-
-        {/* Item 7 — payments/instalments live here too. Plans are chosen per
-            job on the payment screen (the backend decides eligibility); an
-            upcoming-dues feed across jobs has no endpoint yet, so the note says
-            so instead of inventing dates. */}
-        {!isProvider ? (
-          <View style={[styles.plansCard, { backgroundColor: c.card, borderColor: c.border }]}>
-            <Text style={[styles.plansTitle, { color: c.text }]}>{t('plans_wallet_title')}</Text>
-            <Text style={[styles.plansBody, { color: c.mutedForeground }]}>
-              {t('plans_wallet_empty')}
-            </Text>
-            <Text style={[styles.plansBody, { color: c.mutedForeground }]}>
-              {t('plans_wallet_note')}
-            </Text>
-          </View>
-        ) : null}
-
-        <Text style={[styles.sectionTitle, { color: c.mutedForeground }]}>{t('wallet_transactions')}</Text>
-
-        {isProvider
-          ? providerWallet.transactions.map((tx) => {
-              const amount = Number(tx.amount ?? 0);
-              const positive = amount >= 0;
-              return (
-                <View key={String(tx.id)} style={[styles.txRow, { borderBottomColor: c.border }]}>
-                  <View style={[styles.txIcon, { backgroundColor: positive ? c.successLight : c.destructiveLight }]}>
-                    <Feather name={positive ? 'plus' : 'minus'} size={14} color={positive ? c.success : c.destructive} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.txDesc, { color: c.text }]}>
-                      {tx.description || t(PROVIDER_TX_LABEL[tx.transaction_type])}
-                    </Text>
-                    <Text style={[styles.txMeta, { color: c.mutedForeground }]}>
-                      {new Date(tx.created_at).toLocaleDateString()}
-                    </Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={[styles.txChange, { color: positive ? c.success : c.destructive }]}>
-                      {positive ? '+' : ''}€{formatMoney(tx.amount)}
-                    </Text>
-                    <Text style={[styles.txMeta, { color: c.mutedForeground }]}>
-                      €{formatMoney(tx.balance_after)}
-                    </Text>
-                  </View>
-                </View>
-              );
-            })
-          : creditWallet.transactions.map((tx) => {
-              const points = tx.points ?? 0;
-              const positive = points >= 0;
-              return (
-                <View key={String(tx.id)} style={[styles.txRow, { borderBottomColor: c.border }]}>
-                  <View style={[styles.txIcon, { backgroundColor: positive ? c.successLight : c.destructiveLight }]}>
-                    <Feather name={positive ? 'plus' : 'minus'} size={14} color={positive ? c.success : c.destructive} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.txDesc, { color: c.text }]}>
-                      {tx.description || t(CREDIT_TX_LABEL[tx.transaction_type])}
-                    </Text>
-                    <Text style={[styles.txMeta, { color: c.mutedForeground }]}>
-                      {new Date(tx.created_at).toLocaleDateString()}
-                    </Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={[styles.txChange, { color: positive ? c.success : c.destructive }]}>
-                      {positive ? '+' : ''}{points}
-                    </Text>
-                    <Text style={[styles.txMeta, { color: c.mutedForeground }]}>{tx.balance_after}</Text>
-                  </View>
-                </View>
-              );
-            })}
-
-        {status !== 'loading' &&
-        (isProvider ? providerWallet.transactions : creditWallet.transactions).length === 0 ? (
-          <EmptyState
-            icon="credit-card"
-            title={t('wallet_no_transactions')}
-            subtitle={t('wallet_no_transactions_sub')}
-          />
-        ) : null}
+        {loading && providerRows.length === 0 && creditRows.length === 0 ? (
+          <ActivityIndicator color={c.primary} style={{ marginTop: 28 }} />
+        ) : (
+          body
+        )}
       </ScrollView>
     </View>
   );
@@ -199,21 +488,38 @@ export default function WalletScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  header: { paddingHorizontal: 20, paddingVertical: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1 },
+  header: {
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+  },
   headerTitle: { fontFamily: 'Manrope_700Bold', fontSize: 18 },
-  summaryCard: { borderRadius: 20, padding: 22, marginTop: 4 },
-  summaryLabel: { fontFamily: 'Manrope_500Medium', fontSize: 13, color: 'rgba(255,255,255,0.85)' },
-  summaryValue: { fontFamily: 'Manrope_700Bold', fontSize: 34, color: '#FFF', marginTop: 4, marginBottom: 12 },
-  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.2)', paddingTop: 12 },
-  summarySub: { fontFamily: 'Manrope_400Regular', fontSize: 12, color: 'rgba(255,255,255,0.85)' },
-  summarySubValue: { fontFamily: 'Manrope_600SemiBold', fontSize: 13, color: '#FFF' },
-  sectionTitle: { fontFamily: 'Manrope_600SemiBold', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.7, marginTop: 22, marginBottom: 8 },
-  plansCard: { borderWidth: 1, borderRadius: 14, padding: 14, marginTop: 16, gap: 5 },
-  plansTitle: { fontFamily: 'Manrope_700Bold', fontSize: 14 },
-  plansBody: { fontFamily: 'Manrope_400Regular', fontSize: 12, lineHeight: 17 },
-  txRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, borderBottomWidth: 1 },
-  txIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  txDesc: { fontFamily: 'Manrope_600SemiBold', fontSize: 13 },
+  tabs: { gap: 8, paddingHorizontal: 20, paddingVertical: 12 },
+  tab: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7 },
+  tabText: { fontFamily: 'Manrope_600SemiBold', fontSize: 12.5 },
+  hero: { borderRadius: 20, padding: 22 },
+  heroLabel: { fontFamily: 'Manrope_500Medium', fontSize: 13, color: 'rgba(255,255,255,0.85)' },
+  heroValue: { fontFamily: 'Manrope_700Bold', fontSize: 34, color: '#FFF', marginTop: 4, marginBottom: 12 },
+  heroRow: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.2)', paddingTop: 12, gap: 12 },
+  heroSub: { fontFamily: 'Manrope_400Regular', fontSize: 11, color: 'rgba(255,255,255,0.85)' },
+  heroSubValue: { fontFamily: 'Manrope_600SemiBold', fontSize: 14, color: '#FFF', marginTop: 2 },
+  segmentHeadRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+  segmentTitle: { fontFamily: 'Manrope_700Bold', fontSize: 15, flex: 1 },
+  segmentTotal: { fontFamily: 'Manrope_700Bold', fontSize: 14 },
+  segmentNote: { fontFamily: 'Manrope_400Regular', fontSize: 11.5, lineHeight: 17 },
+  groupTitle: { fontFamily: 'Manrope_600SemiBold', fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
+  txRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1 },
+  txIcon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  txTitle: { fontFamily: 'Manrope_600SemiBold', fontSize: 13 },
   txMeta: { fontFamily: 'Manrope_400Regular', fontSize: 11, marginTop: 2 },
-  txChange: { fontFamily: 'Manrope_700Bold', fontSize: 14 },
+  txAmount: { fontFamily: 'Manrope_700Bold', fontSize: 13.5 },
+  unavailable: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8, borderWidth: 1, borderRadius: 12, padding: 14 },
+  unavailableText: { fontFamily: 'Manrope_600SemiBold', fontSize: 12.5 },
+  more: { borderWidth: 1, borderRadius: 12, paddingVertical: 10, alignItems: 'center', marginTop: 12 },
+  moreText: { fontFamily: 'Manrope_600SemiBold', fontSize: 12.5 },
+  weekGroup: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 8 },
+  weekTitle: { fontFamily: 'Manrope_600SemiBold', fontSize: 12.5 },
 });
