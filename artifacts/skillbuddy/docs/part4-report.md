@@ -73,4 +73,44 @@ Runtime 404/405/501 switches a flag off for the session; 5xx does not.
 
 ## Git / release
 
-See the chat report for the branch, HEAD, push result and the OTA/APK decision.
+- Branch `feature/part4-20261128`, HEAD `65aa02f`, pushed with upstream; the unpushed
+  Part 3 branch `feature/part3-20261128` was pushed too (it is an ancestor of this one).
+- **OTA decision: safe but not published.** Evidence: `app.json`, `eas.json` and
+  `package.json` are byte-identical between the newest finished preview build's commit
+  (`b4f9269`) and HEAD; `runtimeVersion` stays `1.0.5`; no new dependency, plugin or
+  permission. The publish itself failed locally:
+  - `eas update` (both platforms) → `expo export` crashed with
+    `0xC0000005` while bundling;
+  - `eas update --platform android` → killed at the tool's 5-minute cap twice;
+  - the machine then began failing at the OS level (V8 `Fatal process out of memory:
+    Zone`, `Segmentation fault`, `fork: ENOENT/EAGAIN`), so no update group exists.
+- **Fallback APK build: not created.** `eas build --profile preview` reached
+  "Uploaded to EAS 6s" and then died with `Fatal process out of memory: Zone`, before
+  creating the build; two other attempts segfaulted immediately. `eas build:list` still
+  shows no build for `65aa02f`.
+
+Exact commands to run on a machine with free memory (they need the already-signed-in
+EAS account on this computer):
+
+```bash
+cd Skill-Buddy-App/artifacts/skillbuddy
+
+# 1) OTA (preferred: no native change since build b4f9269, runtimeVersion 1.0.5)
+eas update --branch preview --environment preview --platform android \
+  --message "Part 4: EUR + credit points, urgent 12h rules, bid ranking, capability gates" \
+  --non-interactive
+
+# 2) If the bundler still runs out of memory, build an installable APK instead
+eas build --platform android --profile preview --non-interactive
+```
+
+Rollback target if an update is published: the branch's current group
+`883d0288-9c89-4554-ad96-1862486fc8a9` (runtimeVersion `1.0.4`) — republish or
+`eas update:rollback` against the preview branch.
+
+## Remaining work
+
+1. Wire the new modules into the screens listed in "Not done / not wired".
+2. Finish 1.3: 16 raw EUR formatters.
+3. Publish the OTA or the APK (commands above).
+4. Run `docs/device-test-checklist.md` §15 on a device.
