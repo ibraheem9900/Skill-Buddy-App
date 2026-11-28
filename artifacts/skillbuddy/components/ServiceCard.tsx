@@ -9,16 +9,13 @@ import { useTheme } from '@/context/ThemeContext';
 import { useBookmarks } from '@/context/BookmarkContext';
 import { useLanguage } from '@/context/LanguageContext';
 import type { Service } from '@/types';
+import Price from '@/components/Price';
 
 const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
 
 interface Props {
   service: Service;
   variant?: 'horizontal' | 'vertical' | 'list';
-}
-
-function creditPoints(price: number): number {
-  return Math.round(price);
 }
 
 export default function ServiceCard({ service, variant = 'vertical' }: Props) {
@@ -43,8 +40,6 @@ export default function ServiceCard({ service, variant = 'vertical' }: Props) {
     router.push(`/service/${service.id}` as any);
   };
 
-  const priceLabel = `€${service.price.toFixed(2)} · ${creditPoints(service.price)} pts`;
-
   if (variant === 'list') {
     return (
       <AnimatedTouchable
@@ -64,7 +59,7 @@ export default function ServiceCard({ service, variant = 'vertical' }: Props) {
             <Feather name="user" size={12} color={c.mutedForeground} />
             <Text style={[styles.providerName, { color: c.mutedForeground }]}>{service.provider.name}</Text>
           </View>
-          <Text style={[styles.price, { color: c.primary }]}>{priceLabel}</Text>
+          <Price amount={service.price} variant="inline" />
         </View>
         <TouchableOpacity style={styles.listBookmark} onPress={handleBookmark}>
           <Feather name="bookmark" size={18} color={c.primary} />
@@ -100,7 +95,7 @@ export default function ServiceCard({ service, variant = 'vertical' }: Props) {
           <Feather name="user" size={12} color={c.mutedForeground} />
           <Text style={[styles.providerName, { color: c.mutedForeground }]}>{service.provider.name}</Text>
         </View>
-        <Text style={[styles.price, { color: c.primary }]}>{priceLabel}</Text>
+        <Price amount={service.price} variant="stacked" />
       </View>
     </AnimatedTouchable>
   );
