@@ -11,7 +11,7 @@
  */
 
 export interface BidProviderSummary {
-  id: string;
+  id: string | number;
   name?: string | null;
   profile_photo_url?: string | null;
   star_rating?: number | null;
@@ -22,12 +22,14 @@ export interface BidProviderSummary {
 }
 
 export interface BidLike {
-  id: string;
+  /** The API's bids carry numeric ids; fixtures may use strings. Never rendered. */
+  id: string | number;
   provider?: BidProviderSummary | null;
   offered_price?: string | number | null;
   total_eta_minutes?: number | null;
   status?: string | null;
-  distance_km?: number | null;
+  /** Numeric string per the API schema; never rendered from this module. */
+  distance_km?: string | number | null;
   total_score?: number | null;
   is_recommended?: boolean | null;
   is_favourite?: boolean | null;
@@ -56,7 +58,7 @@ export function rankBids<T extends BidLike>(bids: readonly T[]): T[] {
     if (Number.isFinite(byScore) && byScore !== 0) return byScore;
     const byCreated = createdOf(a) - createdOf(b);
     if (byCreated !== 0 && Number.isFinite(byCreated)) return byCreated;
-    return a.id.localeCompare(b.id);
+    return String(a.id).localeCompare(String(b.id));
   });
 }
 
@@ -174,11 +176,11 @@ export function activeFilterCount(filters: BidFilters): number {
  * the finger; the pill applies them on tap.
  */
 export function incomingBidCount(
-  visibleIds: readonly string[],
+  visibleIds: readonly (string | number)[],
   fetched: readonly BidLike[]
 ): number {
-  const known = new Set(visibleIds);
-  return fetched.filter((bid) => !known.has(bid.id)).length;
+  const known = new Set(visibleIds.map(String));
+  return fetched.filter((bid) => !known.has(String(bid.id))).length;
 }
 
 /** A readable duration from the API's minutes: `2 h 30 min`, `45 min`. */

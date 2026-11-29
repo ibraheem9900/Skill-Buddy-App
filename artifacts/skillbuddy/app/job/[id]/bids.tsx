@@ -18,6 +18,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useRole } from '@/context/RoleContext';
 import { useAppAlert } from '@/context/AlertModalContext';
 import BackButton from '@/components/BackButton';
+import { recommendedTop as rankedRecommendedTop } from '@/lib/bidRanking';
 import BottomSheet from '@/components/BottomSheet';
 import CountdownTimer from '@/components/CountdownTimer';
 import EmptyState from '@/components/EmptyState';
@@ -833,7 +834,15 @@ export default function JobBidsScreen() {
   );
 
   const sortedAll = useMemo(() => sortBids(all, sort), [all, sort]);
-  const recommendedTop = recommended.slice(0, RECOMMENDED_MAX);
+  /**
+   * The Recommended row is the BACKEND's ranking: total_score desc, created_at
+   * asc on ties (lib/bidRanking). The server's recommended group is used first
+   * and filled up from the next best offers when it holds fewer than three.
+   */
+  const recommendedTop = useMemo(() => {
+    const pool = recommended.length >= RECOMMENDED_MAX ? recommended : [...recommended, ...otherOffers];
+    return rankedRecommendedTop(pool).slice(0, RECOMMENDED_MAX);
+  }, [recommended, otherOffers]);
   const hasMoreOffers = otherOffers.length > 0;
 
   /* ───────────────────────────────────────────────────────── accept bid ── */
@@ -1550,13 +1559,27 @@ export default function JobBidsScreen() {
         </View>
       );
     }
+    // A closed window with no offers: the client may reopen the timer when the
+    // backend allows it (real POST /restart-timer), with the restarts left shown.
+    const canReopen = !windowOpen && options.restart;
     return (
       <EmptyState
         icon={windowOpen ? 'inbox' : 'clock'}
         title={
           windowOpen ? t('cbids_empty_open_title') : t('cbids_empty_closed_title')
         }
-        subtitle={windowOpen ? t('cbids_empty_open_msg') : t('cbids_empty_closed_msg')}
+        subtitle={
+          windowOpen
+            ? t('cbids_empty_open_msg')
+            : canReopen
+              ? `${t('cbids_empty_closed_msg')} ${t('cbids_opts_restarts', {
+                  n: options.restartsUsed,
+                  max: options.restartsMax,
+                })}`
+              : t('cbids_empty_closed_msg')
+        }
+        actionLabel={canReopen ? t('cbids_opts_restart') : undefined}
+        onAction={canReopen ? () => confirmOptionsAction('restart') : undefined}
       />
     );
   };
