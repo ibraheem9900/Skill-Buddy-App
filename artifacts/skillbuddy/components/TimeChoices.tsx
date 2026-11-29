@@ -38,6 +38,8 @@ export default function TimeChoices({
   disabled = false,
   selected,
   onToggle,
+  disabledKeys,
+  disabledNote,
 }: {
   choice: TimeChoice | null;
   /** The day the choice belongs to (today refuses started windows). */
@@ -48,6 +50,14 @@ export default function TimeChoices({
   selected?: TimeChoice[];
   /** Multi-select mode: the tapped window (add or remove). */
   onToggle?: (time: TimeChoice) => void;
+  /**
+   * Windows this control must refuse regardless of the clock — used by the
+   * URGENT rule (a slot must START within the next 12 hours, lib/urgentWindow).
+   * The chips stay visible, disabled, so the rule is readable.
+   */
+  disabledKeys?: readonly string[];
+  /** The second line a refused-by-rule window shows (e.g. "Not within 12 hours"). */
+  disabledNote?: string;
 }) {
   const { colors: c } = useTheme();
   const { t } = useLanguage();
@@ -78,7 +88,8 @@ export default function TimeChoices({
           const slotChoice: TimeChoice = { kind: 'slot', key: slot.key };
           const active = isChosen(slotChoice);
           const started = !slotAvailableToday(slotChoice, day);
-          const off = disabled || started;
+          const outside = !started && (disabledKeys?.includes(slot.key) ?? false);
+          const off = disabled || started || outside;
           return (
             <TouchableOpacity
               key={slot.key}
@@ -87,7 +98,7 @@ export default function TimeChoices({
                 {
                   backgroundColor: active ? c.primary : c.input,
                   borderColor: active ? c.primary : c.border,
-                  opacity: started ? 0.45 : disabled ? 0.55 : 1,
+                  opacity: started || outside ? 0.45 : disabled ? 0.55 : 1,
                 },
               ]}
               onPress={() => press(slotChoice)}
@@ -102,7 +113,7 @@ export default function TimeChoices({
                 >
                   {formatWindowLabel(slotChoice, meridiem)}
                 </Text>
-                {started ? (
+                {started || (outside && disabledNote) ? (
                   <Text
                     style={[
                       styles.slotNote,
@@ -110,7 +121,7 @@ export default function TimeChoices({
                     ]}
                     numberOfLines={1}
                   >
-                    {t('post_time_slot_started')}
+                    {started ? t('post_time_slot_started') : disabledNote}
                   </Text>
                 ) : null}
               </View>
@@ -123,6 +134,8 @@ export default function TimeChoices({
           active={isChosen({ kind: 'anytime', start: { hour: 8, minute: 0 }, end: { hour: 23, minute: 0 } })}
           day={day}
           disabled={disabled}
+          outside={disabledKeys?.includes('ANYTIME') ?? false}
+          outsideLabel={disabledNote}
           label={t('post_time_anytime')}
           startedLabel={t('post_time_slot_started')}
           meridiem={meridiem}
@@ -145,6 +158,8 @@ function AnytimeSlot({
   active,
   day,
   disabled,
+  outside = false,
+  outsideLabel,
   label,
   startedLabel,
   meridiem,
@@ -154,6 +169,9 @@ function AnytimeSlot({
   active: boolean;
   day: Date | null;
   disabled: boolean;
+  /** Refused by the URGENT 12-hour rule, not by the clock. */
+  outside?: boolean;
+  outsideLabel?: string;
   label: string;
   startedLabel: string;
   meridiem: { am: string; pm: string };
@@ -161,7 +179,8 @@ function AnytimeSlot({
 }) {
   const { colors: c } = useTheme();
   const started = !slotAvailableToday(choice, day);
-  const off = disabled || started;
+  const blockedByRule = !started && outside;
+  const off = disabled || started || blockedByRule;
   return (
     <TouchableOpacity
       style={[
@@ -169,7 +188,7 @@ function AnytimeSlot({
         {
           backgroundColor: active ? c.primary : c.input,
           borderColor: active ? c.primary : c.border,
-          opacity: started ? 0.45 : disabled ? 0.55 : 1,
+          opacity: started || blockedByRule ? 0.45 : disabled ? 0.55 : 1,
         },
       ]}
       onPress={onPress}
@@ -198,6 +217,10 @@ function AnytimeSlot({
         ) : started ? (
           <Text style={[styles.slotNote, { color: c.mutedForeground }]} numberOfLines={1}>
             {startedLabel}
+          </Text>
+        ) : blockedByRule && outsideLabel ? (
+          <Text style={[styles.slotNote, { color: c.mutedForeground }]} numberOfLines={1}>
+            {outsideLabel}
           </Text>
         ) : null}
       </View>

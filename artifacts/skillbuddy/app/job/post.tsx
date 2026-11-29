@@ -98,6 +98,9 @@ import {
   type DaySelection,
   type TaskDraft,
 } from '@/lib/postWizard';
+import { urgentAvailability, urgentSlotEligibility } from '@/lib/urgentWindow';
+import { tallinnMidnightUtc } from '@/lib/tallinnWeek';
+import { fixedSlots } from '@/lib/jobBooking';
 import {
   MIN_EXPECTED_HOURS as MIN_HOURS_BEFORE_DAY_END,
   DAY_END_MINUTES,
@@ -771,6 +774,46 @@ export default function PostJobScreen() {
    * single-day reuses the seven-day strip with exactly one selectable day.
    */
   const scheduleMode = scheduleModeFor(urgency, bookingKind);
+
+  /**
+   * URGENT — the 12-hour booking rule (constants/urgent.ts + lib/urgentWindow),
+   * evaluated in Europe/Tallinn on absolute instants with the real clock.
+   * Nothing is hidden: a window that starts too late stays on screen disabled
+   * with its note, and a Today/Tomorrow button is disabled when none of its
+   * slots starts inside the window.
+   */
+  const urgent = useMemo(() => {
+    if (scheduleMode !== 'urgent-two-days') return null;
+    const nowMs = Date.now();
+    const [todayOption, tomorrowOption] = urgentDayOptions();
+    const startOf = (dateKey: string): number => {
+      const [y, m, d] = dateKey.split('-').map(Number);
+      return tallinnMidnightUtc(y, m, d);
+    };
+    const windows = [
+      ...fixedSlots().map((slot) => ({
+        key: slot.key,
+        startMinutes: slot.start.hour * 60 + slot.start.minute,
+        endMinutes: slot.end.hour * 60 + slot.end.minute,
+      })),
+      // Anytime keeps its real 08:00 start, exactly like the chip's own state.
+      { key: 'ANYTIME', startMinutes: 8 * 60, endMinutes: 23 * 60 },
+    ];
+    const todayStartMs = startOf(todayOption.dateKey);
+    const tomorrowStartMs = startOf(tomorrowOption.dateKey);
+    const availability = urgentAvailability({
+      todaySlots: windows,
+      tomorrowSlots: windows,
+      todayStartMs,
+      tomorrowStartMs,
+      nowMs,
+    });
+    const selectedStartMs = oneTimeDateKey === tomorrowOption.dateKey ? tomorrowStartMs : todayStartMs;
+    const disabledKeys = windows
+      .filter((window) => urgentSlotEligibility(window, selectedStartMs, nowMs) === 'outside_window')
+      .map((window) => window.key);
+    return { ...availability, disabledKeys };
+  }, [scheduleMode, oneTimeDateKey]);
 
   // Switching to urgent from a farther date moves the choice to today, so the
   // form can never hold a date the backend rejects for an urgent job.
@@ -1741,17 +1784,21 @@ export default function PostJobScreen() {
           <View style={styles.urgentDays}>
             {urgentDayOptions().map((option) => {
               const selected = oneTimeDateKey === option.dateKey;
+              const dayEnabled = option.key === 'today' ? urgent?.todayEnabled !== false : urgent?.tomorrowEnabled !== false;
               return (
                 <TouchableOpacity
                   key={option.key}
+                  disabled={!dayEnabled}
                   style={[
                     styles.urgentDayBtn,
                     {
                       borderColor: selected ? c.primary : c.border,
                       backgroundColor: selected ? c.primary : c.input,
+                      opacity: dayEnabled ? 1 : 0.45,
                     },
                   ]}
                   onPress={() => {
+                    if (!dayEnabled) return;
                     setOneTimeDateKey(option.dateKey);
                     setSingleSlots([]);
                     clearError('date');
@@ -1773,9 +1820,44 @@ export default function PostJobScreen() {
               );
             })}
           </View>
-          <Text style={[styles.hint, { color: c.mutedForeground }]}>
-            {t('post_urgent_date_hint')}
-          </Text>
+          {urgent?.noneAtAll ? (
+            <Animated.View
+              entering={FadeIn.duration(180)}
+              style={[styles.switchNotice, { backgroundColor: c.muted, borderColor: c.border }]}
+            >
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text style={[styles.switchNoticeText, { color: c.mutedForeground }]}>
+                  {t('post_urgent_none')}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => selectRequestType('regular')}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  style={{ minHeight: 44, justifyContent: 'center' }}
+                >
+                  <Text style={[styles.hint, { color: c.primary, marginTop: 0 }]}>
+                    {t('post_urgent_switch_regular')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </Animated.View>
+          ) : (
+            <>
+              <Text style={[styles.hint, { color: c.mutedForeground }]}>
+                {t('post_urgent_date_hint')}
+              </Text>
+              {urgent && !urgent.todayEnabled ? (
+                <Text style={[styles.hint, { color: c.mutedForeground }]}>
+                  {t('post_urgent_today_none')}
+                </Text>
+              ) : null}
+              {urgent && !urgent.tomorrowEnabled ? (
+                <Text style={[styles.hint, { color: c.mutedForeground }]}>
+                  {t('post_urgent_tomorrow_none')}
+                </Text>
+              ) : null}
+            </>
+          )}
         </>
       ) : (
         <DateStrip
@@ -1809,6 +1891,8 @@ export default function PostJobScreen() {
         onChange={(next) => setSingleSlots(next ? [next] : [])}
         selected={singleSlots}
         onToggle={toggleSingleSlot}
+        disabledKeys={urgent?.disabledKeys}
+        disabledNote={t('post_urgent_slot_late')}
       />
       {shortWindow ? (
         <Text style={[styles.hint, { color: c.mutedForeground }]}>
