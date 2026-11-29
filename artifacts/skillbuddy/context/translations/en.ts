@@ -3269,6 +3269,30 @@ const en = {
   hist_filter_expired: 'Expired',
   hist_count_successful: '{n} successful tasks',
   hist_expired_na: 'Expired is not a job status in the API yet.',
+
+  // ── Part 4: bid filters, the new-bid pill and the offer details ───────────
+  cbids_view_all_count: 'See all offers ({n})',
+  cbids_new_bids_pill: '{n} new bids — tap to update',
+  cbids_filter_button: 'Filter',
+  cbids_filter_title: 'Filter offers',
+  cbids_filter_price: 'Price range',
+  cbids_filter_min: 'Min €',
+  cbids_filter_max: 'Max €',
+  cbids_filter_rating: 'Rating',
+  cbids_filter_distance: 'Distance',
+  cbids_filter_badge: 'Badges',
+  cbids_filter_any: 'Any',
+  cbids_filter_any_badge: 'Has a badge',
+  cbids_filter_favourites: 'Shortlisted only',
+  cbids_filter_km: 'Up to {n} km',
+  cbids_filter_reset: 'Reset',
+  cbids_filter_apply: 'Apply',
+  cbids_filter_none: 'No offers match these filters.',
+  cbids_credibility: 'Credibility',
+  cbids_eta_label: 'Estimated time',
+  cbids_eta_h: 'h',
+  cbids_eta_min: 'min',
+  cbids_empty_closed_limit: 'The restart limit is reached ({n} of {max}).',
 };
 
 export default en;

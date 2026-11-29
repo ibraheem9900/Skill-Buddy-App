@@ -3219,6 +3219,30 @@ const lv = {
   hist_filter_expired: 'Beigušies',
   hist_count_successful: '{n} veiksmīgi darbi',
   hist_expired_na: '„Beigušies“ vēl nav darba statuss API.',
+
+  // ── Part 4: piedāvājumu filtri, jaunu piedāvājumu paziņojums, detaļas ─────
+  cbids_view_all_count: 'Skatīt visus piedāvājumus ({n})',
+  cbids_new_bids_pill: '{n} jauni piedāvājumi — pieskaries, lai atjauninātu',
+  cbids_filter_button: 'Filtrs',
+  cbids_filter_title: 'Filtrēt piedāvājumus',
+  cbids_filter_price: 'Cenu diapazons',
+  cbids_filter_min: 'Min €',
+  cbids_filter_max: 'Maks €',
+  cbids_filter_rating: 'Vērtējums',
+  cbids_filter_distance: 'Attālums',
+  cbids_filter_badge: 'Nozīmītes',
+  cbids_filter_any: 'Jebkurš',
+  cbids_filter_any_badge: 'Ir nozīmīte',
+  cbids_filter_favourites: 'Tikai saglabātie',
+  cbids_filter_km: 'Līdz {n} km',
+  cbids_filter_reset: 'Atiestatīt',
+  cbids_filter_apply: 'Lietot',
+  cbids_filter_none: 'Neviens piedāvājums neatbilst šiem filtriem.',
+  cbids_credibility: 'Uzticamība',
+  cbids_eta_label: 'Paredzamais laiks',
+  cbids_eta_h: 'st.',
+  cbids_eta_min: 'min',
+  cbids_empty_closed_limit: 'Restartēšanas limits ir sasniegts ({n} no {max}).',
 };
 
 export default lv;

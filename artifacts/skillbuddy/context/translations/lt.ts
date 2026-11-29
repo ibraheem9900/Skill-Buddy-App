@@ -3219,6 +3219,30 @@ const lt = {
   hist_filter_expired: 'Pasibaigę',
   hist_count_successful: '{n} sėkmingi darbai',
   hist_expired_na: '„Pasibaigę“ dar nėra darbo statusas API.',
+
+  // ── Part 4: pasiūlymų filtrai, naujų pasiūlymų žyma, pasiūlymo detalės ────
+  cbids_view_all_count: 'Žiūrėti visus pasiūlymus ({n})',
+  cbids_new_bids_pill: '{n} nauji pasiūlymai – palieskite, kad atnaujintumėte',
+  cbids_filter_button: 'Filtras',
+  cbids_filter_title: 'Filtruoti pasiūlymus',
+  cbids_filter_price: 'Kainų intervalas',
+  cbids_filter_min: 'Min €',
+  cbids_filter_max: 'Maks €',
+  cbids_filter_rating: 'Įvertinimas',
+  cbids_filter_distance: 'Atstumas',
+  cbids_filter_badge: 'Ženkleliai',
+  cbids_filter_any: 'Bet kuris',
+  cbids_filter_any_badge: 'Turi ženklelį',
+  cbids_filter_favourites: 'Tik išsaugoti',
+  cbids_filter_km: 'Iki {n} km',
+  cbids_filter_reset: 'Atkurti',
+  cbids_filter_apply: 'Taikyti',
+  cbids_filter_none: 'Joks pasiūlymas neatitinka šių filtrų.',
+  cbids_credibility: 'Patikimumas',
+  cbids_eta_label: 'Numatomas laikas',
+  cbids_eta_h: 'val.',
+  cbids_eta_min: 'min',
+  cbids_empty_closed_limit: 'Restartavimo limitas pasiektas ({n} iš {max}).',
 };
 
 export default lt;

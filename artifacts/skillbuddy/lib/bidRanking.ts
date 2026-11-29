@@ -121,6 +121,13 @@ function parseCents(value: string | number | null | undefined): number | null {
   return Number.isFinite(parsed) ? Math.round(parsed * 100) : null;
 }
 
+/** distance_km (numeric string or number) → kilometres, or null when unreadable. */
+function parseKm(value: string | number | null | undefined): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const km = typeof value === 'number' ? value : Number.parseFloat(String(value).replace(',', '.'));
+  return Number.isFinite(km) && km >= 0 ? km : null;
+}
+
 function tierIndex(tier: string | null | undefined): number {
   if (!tier) return -1;
   return BADGE_TIER_ORDER.indexOf(tier.trim().toUpperCase());
@@ -145,8 +152,10 @@ export function filterBids<T extends BidLike>(bids: readonly T[], filters: BidFi
     }
 
     if (maxKm !== null) {
-      const distance = bid.distance_km;
-      if (typeof distance !== 'number' || distance > maxKm) return false;
+      // The API types distance_km as a numeric STRING, fixtures use numbers:
+      // both are read here, and an unreadable value can never match a limit.
+      const distance = parseKm(bid.distance_km);
+      if (distance === null || distance > maxKm) return false;
     }
 
     if (filters.badge === 'HAS_ANY') {
@@ -184,6 +193,7 @@ export function incomingBidCount(
 }
 
 /** A readable duration from the API's minutes: `2 h 30 min`, `45 min`. */
+
 export function formatDurationMinutes(minutes: number | null | undefined, labels: { h: string; min: string }): string | null {
   if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes < 0) return null;
   const total = Math.round(minutes);

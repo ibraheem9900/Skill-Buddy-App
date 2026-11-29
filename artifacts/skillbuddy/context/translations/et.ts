@@ -3219,6 +3219,30 @@ const et = {
   hist_filter_expired: 'Aegunud',
   hist_count_successful: '{n} edukat tööd',
   hist_expired_na: '„Aegunud“ ei ole veel API töö staatus.',
+
+  // ── Part 4: pakkumiste filtrid, uute pakkumiste märge, pakkumise detailid ─
+  cbids_view_all_count: 'Vaata kõiki pakkumisi ({n})',
+  cbids_new_bids_pill: '{n} uut pakkumist – värskendamiseks puuduta',
+  cbids_filter_button: 'Filtreeri',
+  cbids_filter_title: 'Filtreeri pakkumisi',
+  cbids_filter_price: 'Hinnavahemik',
+  cbids_filter_min: 'Min €',
+  cbids_filter_max: 'Max €',
+  cbids_filter_rating: 'Hinnang',
+  cbids_filter_distance: 'Kaugus',
+  cbids_filter_badge: 'Märgised',
+  cbids_filter_any: 'Kõik',
+  cbids_filter_any_badge: 'Märgis olemas',
+  cbids_filter_favourites: 'Ainult salvestatud',
+  cbids_filter_km: 'Kuni {n} km',
+  cbids_filter_reset: 'Lähtesta',
+  cbids_filter_apply: 'Rakenda',
+  cbids_filter_none: 'Ükski pakkumine ei vasta nendele filtritele.',
+  cbids_credibility: 'Usaldusväärsus',
+  cbids_eta_label: 'Eeldatav aeg',
+  cbids_eta_h: 'h',
+  cbids_eta_min: 'min',
+  cbids_empty_closed_limit: 'Taaskäivituste piirang on täis ({n}/{max}).',
 };
 
 export default et;

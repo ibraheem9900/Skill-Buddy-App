@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -18,7 +19,23 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useRole } from '@/context/RoleContext';
 import { useAppAlert } from '@/context/AlertModalContext';
 import BackButton from '@/components/BackButton';
-import { recommendedTop as rankedRecommendedTop } from '@/lib/bidRanking';
+import {
+  BADGE_OPTIONS,
+  DISTANCE_OPTIONS,
+  EMPTY_FILTERS,
+  RATING_OPTIONS,
+  activeFilterCount,
+  filterBids,
+  formatDurationMinutes,
+  incomingBidCount,
+  recommendedTop as rankedRecommendedTop,
+  type BadgeFilter,
+  type BidFilters,
+  type DistanceLimit,
+  type RatingFloor,
+} from '@/lib/bidRanking';
+import { amountToCents } from '@/lib/pricePoints';
+import Price from '@/components/Price';
 import BottomSheet from '@/components/BottomSheet';
 import CountdownTimer from '@/components/CountdownTimer';
 import EmptyState from '@/components/EmptyState';
@@ -221,7 +238,15 @@ function ProviderSheet({
             </View>
           </View>
 
-          {row(t('cbids_provider_price'), ui?.priceLabel ?? null)}
+          {/* The ONE price renderer (EUR + credit points), never a raw string. */}
+          {bid.offered_price ? (
+            <View style={[styles.sheetRow, { borderTopColor: c.border }]}>
+              <Text style={[styles.sheetLabel, { color: c.mutedForeground }]}>
+                {t('cbids_provider_price')}
+              </Text>
+              <Price amount={bid.offered_price} variant="compact" trimCents />
+            </View>
+          ) : null}
           {/* ONE row per day: "Day 1 · Tue 24 November, 8:30 AM". A multi-day
               offer used to be one run-on line with every day joined by " · ". */}
           {arrivalRows.length > 0 ? (
@@ -254,6 +279,24 @@ function ProviderSheet({
               : t('cbids_provider_no_data')
           )}
           {row(t('cbids_provider_distance'), ui?.distanceLabel ?? null)}
+          {row(
+            t('cbids_credibility'),
+            typeof bid.provider.credibility_score === 'number' &&
+              Number.isFinite(bid.provider.credibility_score)
+              ? String(Math.round(bid.provider.credibility_score))
+              : null
+          )}
+          {row(
+            t('cbids_eta_label'),
+            formatDurationMinutes(
+              typeof bid.total_eta_minutes === 'number'
+                ? bid.total_eta_minutes
+                : typeof bid.eta_minutes === 'number'
+                  ? bid.eta_minutes
+                  : null,
+              { h: t('cbids_eta_h'), min: t('cbids_eta_min') }
+            )
+          )}
           {row(t('jobd_bid_summary_status'), statusKey ? t(statusKey) : null)}
           {row(t('jobd_bid_summary_submitted'), submitted)}
 
@@ -400,6 +443,201 @@ function OptionActionButton({
   );
 }
 
+/**
+ * The CLIENT's filters for the offers already on the device.
+ *
+ * The filtering itself is lib/bidRanking.filterBids (tested): this sheet only
+ * collects the five groups, so a bid can never disappear for a rule that lives
+ * in the UI. Prices are typed in euros and stored in INTEGER CENTS; an
+ * unreadable or empty box means "no bound", never zero. Every group defaults to
+ * "Any", and Reset restores exactly that.
+ */
+function BidFilterSheet({
+  visible,
+  filters,
+  onApply,
+  onClose,
+}: {
+  visible: boolean;
+  filters: BidFilters;
+  onApply: (next: BidFilters) => void;
+  onClose: () => void;
+}) {
+  const { colors: c } = useTheme();
+  const { t } = useLanguage();
+  const insets = useSafeAreaInsets();
+  const [rating, setRating] = useState<RatingFloor>(filters.rating);
+  const [distance, setDistance] = useState<DistanceLimit>(filters.distance);
+  const [badge, setBadge] = useState<BadgeFilter>(filters.badge);
+  const [favouritesOnly, setFavouritesOnly] = useState(filters.favouritesOnly);
+  const [minText, setMinText] = useState('');
+  const [maxText, setMaxText] = useState('');
+
+  // Re-seed the draft from the applied filters every time the sheet opens, so an
+  // abandoned edit never leaks into the next opening.
+  useEffect(() => {
+    if (!visible) return;
+    setRating(filters.rating);
+    setDistance(filters.distance);
+    setBadge(filters.badge);
+    setFavouritesOnly(filters.favouritesOnly);
+    setMinText(filters.minPriceCents === null ? '' : String(filters.minPriceCents / 100));
+    setMaxText(filters.maxPriceCents === null ? '' : String(filters.maxPriceCents / 100));
+  }, [visible, filters]);
+
+  const reset = () => {
+    setRating(EMPTY_FILTERS.rating);
+    setDistance(EMPTY_FILTERS.distance);
+    setBadge(EMPTY_FILTERS.badge);
+    setFavouritesOnly(EMPTY_FILTERS.favouritesOnly);
+    setMinText('');
+    setMaxText('');
+  };
+
+  const apply = () => {
+    const minRaw = minText.trim() === '' ? null : amountToCents(minText);
+    const maxRaw = maxText.trim() === '' ? null : amountToCents(maxText);
+    let minCents = minRaw;
+    let maxCents = maxRaw;
+    // A typed-in range that is the wrong way round is read as the range meant.
+    if (minCents !== null && maxCents !== null && minCents > maxCents) {
+      [minCents, maxCents] = [maxCents, minCents];
+    }
+    onApply({ minPriceCents: minCents, maxPriceCents: maxCents, rating, distance, badge, favouritesOnly });
+  };
+
+  const chip = (key: string, label: string, active: boolean, onPress: () => void) => (
+    <TouchableOpacity
+      key={key}
+      style={[
+        styles.filterChip,
+        {
+          borderColor: active ? c.primary : c.border,
+          backgroundColor: active ? c.primaryLight : 'transparent',
+        },
+      ]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+    >
+      <Text style={[styles.filterChipText, { color: active ? c.primary : c.text }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+
+  return (
+    <BottomSheet visible={visible} onClose={onClose} title={t('cbids_filter_title')}>
+      <ScrollView
+        style={styles.filterScroll}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 20 }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={[styles.filterLabel, { color: c.mutedForeground }]}>
+          {t('cbids_filter_price')}
+        </Text>
+        <View style={styles.filterPriceRow}>
+          <TextInput
+            style={[styles.filterInput, { borderColor: c.border, color: c.text }]}
+            value={minText}
+            onChangeText={setMinText}
+            placeholder={t('cbids_filter_min')}
+            placeholderTextColor={c.mutedForeground}
+            keyboardType="numeric"
+            inputMode="numeric"
+            accessibilityLabel={t('cbids_filter_min')}
+          />
+          <TextInput
+            style={[styles.filterInput, { borderColor: c.border, color: c.text }]}
+            value={maxText}
+            onChangeText={setMaxText}
+            placeholder={t('cbids_filter_max')}
+            placeholderTextColor={c.mutedForeground}
+            keyboardType="numeric"
+            inputMode="numeric"
+            accessibilityLabel={t('cbids_filter_max')}
+          />
+        </View>
+
+        <Text style={[styles.filterLabel, { color: c.mutedForeground }]}>
+          {t('cbids_filter_rating')}
+        </Text>
+        <View style={styles.filterChips}>
+          {RATING_OPTIONS.map((option) =>
+            chip(
+              `rating-${option.key}`,
+              option.min === null ? t('cbids_filter_any') : `${option.min}★`,
+              rating === option.key,
+              () => setRating(option.key)
+            )
+          )}
+        </View>
+
+        <Text style={[styles.filterLabel, { color: c.mutedForeground }]}>
+          {t('cbids_filter_distance')}
+        </Text>
+        <View style={styles.filterChips}>
+          {DISTANCE_OPTIONS.map((option) =>
+            chip(
+              `distance-${option.key}`,
+              option.km === null ? t('cbids_filter_any') : t('cbids_filter_km', { n: option.km }),
+              distance === option.key,
+              () => setDistance(option.key)
+            )
+          )}
+        </View>
+
+        <Text style={[styles.filterLabel, { color: c.mutedForeground }]}>
+          {t('cbids_filter_badge')}
+        </Text>
+        <View style={styles.filterChips}>
+          {BADGE_OPTIONS.map((option) =>
+            chip(
+              `badge-${option}`,
+              option === 'ANY'
+                ? t('cbids_filter_any')
+                : option === 'HAS_ANY'
+                  ? t('cbids_filter_any_badge')
+                  : option,
+              badge === option,
+              () => setBadge(option)
+            )
+          )}
+        </View>
+
+        <View style={styles.filterChips}>
+          {chip(
+            'favourites',
+            t('cbids_filter_favourites'),
+            favouritesOnly,
+            () => setFavouritesOnly((prev) => !prev)
+          )}
+        </View>
+
+        <View style={styles.filterActions}>
+          <TouchableOpacity
+            style={[styles.filterReset, { borderColor: c.border }]}
+            onPress={reset}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.filterResetText, { color: c.text }]}>
+              {t('cbids_filter_reset')}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.filterApply, { backgroundColor: c.primary }]}
+            onPress={apply}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.filterApplyText, { color: c.primaryForeground }]}>
+              {t('cbids_filter_apply')}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </BottomSheet>
+  );
+}
+
 export default function JobBidsScreen() {
   const insets = useSafeAreaInsets();
   const { colors: c } = useTheme();
@@ -516,6 +754,22 @@ export default function JobBidsScreen() {
   const [showAll, setShowAll] = useState(false);
   const [sort, setSort] = useState<BidSortId>('api');
   const [sheetBid, setSheetBid] = useState<BidResponse | null>(null);
+  /** The offer filters, applied by lib/bidRanking.filterBids to what is loaded. */
+  const [filters, setFilters] = useState<BidFilters>(EMPTY_FILTERS);
+  const [filterOpen, setFilterOpen] = useState(false);
+  /**
+   * The list as it was when the finger started dragging.
+   *
+   * Offers that arrive mid-scroll are NOT painted into the list under the
+   * thumb: the list stays exactly as the user grabbed it and the count appears
+   * as a pill instead (incomingBidCount). Tapping it releases the snapshot and
+   * the freshest server list appears at once. Null means "show live data".
+   */
+  const [pinned, setPinned] = useState<{
+    recommended: BidResponse[];
+    otherOffers: BidResponse[];
+    all: BidResponse[];
+  } | null>(null);
 
   // A 401 that survived the shared client's refresh + single replay means the
   // session is gone; the same rule the other job screens follow.
@@ -833,17 +1087,39 @@ export default function JobBidsScreen() {
     [optionsBusy, job, options, showAlert, t, doRestart, doConvertToRegular, doConvertToUrgent]
   );
 
-  const sortedAll = useMemo(() => sortBids(all, sort), [all, sort]);
+  /** The list the screen renders: the frozen snapshot while one is held. */
+  const source = pinned ?? { recommended, otherOffers, all };
+  /** Offers that arrived while the list was frozen — the pill's number. */
+  const pendingNewBids = pinned
+    ? incomingBidCount(
+        source.all.map((bid) => bid.id),
+        all
+      )
+    : 0;
+
+  const sortedAll = useMemo(() => sortBids(source.all, sort), [source.all, sort]);
   /**
    * The Recommended row is the BACKEND's ranking: total_score desc, created_at
    * asc on ties (lib/bidRanking). The server's recommended group is used first
    * and filled up from the next best offers when it holds fewer than three.
    */
   const recommendedTop = useMemo(() => {
-    const pool = recommended.length >= RECOMMENDED_MAX ? recommended : [...recommended, ...otherOffers];
+    const pool =
+      source.recommended.length >= RECOMMENDED_MAX
+        ? source.recommended
+        : [...source.recommended, ...source.otherOffers];
     return rankedRecommendedTop(pool).slice(0, RECOMMENDED_MAX);
-  }, [recommended, otherOffers]);
-  const hasMoreOffers = otherOffers.length > 0;
+  }, [source.recommended, source.otherOffers]);
+  const hasMoreOffers = source.otherOffers.length > 0;
+
+  /** The five filter groups the client has set (0 = no filter button badge). */
+  const activeFilters = activeFilterCount(filters);
+  /** The loaded offers that survive the filters (the list the client sees). */
+  const filteredAll = useMemo(() => filterBids(sortedAll, filters), [sortedAll, filters]);
+  const filteredRecommended = useMemo(
+    () => filterBids(recommendedTop, filters),
+    [recommendedTop, filters]
+  );
 
   /* ───────────────────────────────────────────────────────── accept bid ── */
 
@@ -1501,9 +1777,45 @@ export default function JobBidsScreen() {
           so a bid can never appear twice on screen. */}
       {selectedBid ? null : (
       <View style={styles.section}>
-        <Text style={[styles.sectionTitle, { color: c.text }]}>
-          {showAll && hasMoreOffers ? t('cbids_all_section') : t('cbids_recommended_section')}
-        </Text>
+        <View style={styles.sectionHeadRow}>
+          <Text style={[styles.sectionTitle, { color: c.text }]}>
+            {showAll && hasMoreOffers ? t('cbids_all_section') : t('cbids_recommended_section')}
+          </Text>
+          {all.length > 1 ? (
+            <TouchableOpacity
+              style={[
+                styles.filterBtn,
+                {
+                  borderColor: activeFilters > 0 ? c.primary : c.border,
+                  backgroundColor: activeFilters > 0 ? c.primaryLight : 'transparent',
+                },
+              ]}
+              onPress={() => setFilterOpen(true)}
+              accessibilityRole="button"
+            >
+              <Feather name="sliders" size={13} color={activeFilters > 0 ? c.primary : c.text} />
+              <Text
+                style={[styles.filterBtnText, { color: activeFilters > 0 ? c.primary : c.text }]}
+              >
+                {t('cbids_filter_button')}
+                {activeFilters > 0 ? ` (${activeFilters})` : ''}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+        {pendingNewBids > 0 ? (
+          <TouchableOpacity
+            style={[styles.newBidsPill, { backgroundColor: c.primary }]}
+            onPress={() => setPinned(null)}
+            accessibilityRole="button"
+            accessibilityLiveRegion="polite"
+          >
+            <Feather name="arrow-down-circle" size={13} color={c.primaryForeground} />
+            <Text style={[styles.newBidsPillText, { color: c.primaryForeground }]}>
+              {t('cbids_new_bids_pill', { n: pendingNewBids })}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
         {showAll && hasMoreOffers ? (
           <View style={styles.chipRow}>
             {BID_SORT_IDS.map((id) => {
@@ -1562,6 +1874,10 @@ export default function JobBidsScreen() {
     // A closed window with no offers: the client may reopen the timer when the
     // backend allows it (real POST /restart-timer), with the restarts left shown.
     const canReopen = !windowOpen && options.restart;
+    // The backend said no (its own can_restart_timer, or the cap): say WHY on
+    // screen instead of leaving a missing button unexplained.
+    const restartLimitReached =
+      !windowOpen && !canReopen && options.restartsMax > 0 && options.restartsUsed >= options.restartsMax;
     return (
       <EmptyState
         icon={windowOpen ? 'inbox' : 'clock'}
@@ -1576,7 +1892,12 @@ export default function JobBidsScreen() {
                   n: options.restartsUsed,
                   max: options.restartsMax,
                 })}`
-              : t('cbids_empty_closed_msg')
+              : restartLimitReached
+                ? `${t('cbids_empty_closed_msg')} ${t('cbids_empty_closed_limit', {
+                    n: options.restartsUsed,
+                    max: options.restartsMax,
+                  })}`
+                : t('cbids_empty_closed_msg')
         }
         actionLabel={canReopen ? t('cbids_opts_restart') : undefined}
         onAction={canReopen ? () => confirmOptionsAction('restart') : undefined}
@@ -1588,7 +1909,27 @@ export default function JobBidsScreen() {
   // a provider selected the other offers are closed (module spec: they disappear
   // after the accept), so the list is empty — the picked offer is rendered in the
   // header above, with its real status and accepted time.
-  const listData = selectedBid ? [] : showAll ? sortedAll : recommendedTop;
+  const listData = selectedBid ? [] : showAll ? filteredAll : filteredRecommended;
+
+  /**
+   * Freeze the list when the finger starts dragging, and release it when the
+   * gesture ends UNLESS new offers arrived meanwhile (then the pill holds the
+   * update until the client taps it). Both handlers read the live arrays, so a
+   * release never drops an offer that is already on screen.
+   */
+  const pinList = useCallback(() => {
+    setPinned((prev) => prev ?? { recommended, otherOffers, all });
+  }, [recommended, otherOffers, all]);
+  const releasePinnedIfQuiet = useCallback(() => {
+    setPinned((prev) => {
+      if (!prev) return prev;
+      const fresh = incomingBidCount(
+        prev.all.map((bid) => bid.id),
+        all
+      );
+      return fresh > 0 ? prev : null;
+    });
+  }, [all]);
 
   return shell(
     <>
@@ -1625,7 +1966,17 @@ export default function JobBidsScreen() {
       )}
       ListHeaderComponent={jobHeader}
       ListEmptyComponent={
-        selectedBid ? null : <View style={{ paddingHorizontal: 16 }}>{emptyState()}</View>
+        selectedBid ? null : (
+          <View style={{ paddingHorizontal: 16 }}>
+            {all.length > 0 && activeFilters > 0 ? (
+              <Text style={[styles.filterNone, { color: c.mutedForeground }]}>
+                {t('cbids_filter_none')}
+              </Text>
+            ) : (
+              emptyState()
+            )}
+          </View>
+        )
       }
       ListFooterComponent={
         <>
@@ -1660,7 +2011,9 @@ export default function JobBidsScreen() {
             accessibilityRole="button"
           >
             <Text style={[styles.viewAllText, { color: c.primary }]}>
-              {showAll ? t('cbids_show_recommended') : t('cbids_view_all')}
+              {showAll
+                ? t('cbids_show_recommended')
+                : t('cbids_view_all_count', { n: all.length })}
             </Text>
             <Feather
               name={showAll ? 'chevron-up' : 'chevron-down'}
@@ -1681,6 +2034,9 @@ export default function JobBidsScreen() {
         />
       }
       removeClippedSubviews={false}
+      onScrollBeginDrag={pinList}
+      onScrollEndDrag={releasePinnedIfQuiet}
+      onMomentumScrollEnd={releasePinnedIfQuiet}
     />
       <ProviderSheet
         bid={sheetBid}
@@ -1713,6 +2069,15 @@ export default function JobBidsScreen() {
         confirming={accepting}
         onBack={closeAcceptSheet}
         onConfirm={() => void runAccept()}
+      />
+      <BidFilterSheet
+        visible={filterOpen}
+        filters={filters}
+        onApply={(next) => {
+          setFilters(next);
+          setFilterOpen(false);
+        }}
+        onClose={() => setFilterOpen(false)}
       />
       <RejectBidSheet
         visible={rejectTarget !== null}
@@ -1823,4 +2188,22 @@ const styles = StyleSheet.create({
   selectedMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   selectedMetaText: { fontFamily: 'Manrope_600SemiBold', fontSize: 12 },
   selectedNote: { fontFamily: 'Manrope_400Regular', fontSize: 12, lineHeight: 18 },
+  sectionHeadRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  filterBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 10 },
+  filterBtnText: { fontFamily: 'Manrope_600SemiBold', fontSize: 11 },
+  newBidsPill: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, marginBottom: 10 },
+  newBidsPillText: { fontFamily: 'Manrope_600SemiBold', fontSize: 11 },
+  filterNone: { fontFamily: 'Manrope_400Regular', fontSize: 13, textAlign: 'center', paddingVertical: 24 },
+  filterScroll: { maxHeight: 560 },
+  filterLabel: { fontFamily: 'Manrope_600SemiBold', fontSize: 11, marginTop: 14, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.4 },
+  filterPriceRow: { flexDirection: 'row', gap: 10 },
+  filterInput: { flex: 1, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontFamily: 'Manrope_500Medium', fontSize: 14 },
+  filterChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  filterChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  filterChipText: { fontFamily: 'Manrope_500Medium', fontSize: 12 },
+  filterActions: { flexDirection: 'row', gap: 10, marginTop: 22 },
+  filterReset: { flex: 1, borderWidth: 1, borderRadius: 24, paddingVertical: 12, alignItems: 'center' },
+  filterResetText: { fontFamily: 'Manrope_600SemiBold', fontSize: 13 },
+  filterApply: { flex: 1.4, borderRadius: 24, paddingVertical: 12, alignItems: 'center' },
+  filterApplyText: { fontFamily: 'Manrope_600SemiBold', fontSize: 13 },
 });

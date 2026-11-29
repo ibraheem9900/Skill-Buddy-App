@@ -3222,6 +3222,30 @@ const de = {
   hist_filter_expired: 'Abgelaufen',
   hist_count_successful: '{n} erfolgreiche Aufträge',
   hist_expired_na: '„Abgelaufen“ ist noch kein Auftragsstatus in der API.',
+
+  // ── Part 4: Angebotsfilter, Hinweis auf neue Angebote, Angebotsdetails ────
+  cbids_view_all_count: 'Alle Angebote ansehen ({n})',
+  cbids_new_bids_pill: '{n} neue Angebote – zum Aktualisieren tippen',
+  cbids_filter_button: 'Filter',
+  cbids_filter_title: 'Angebote filtern',
+  cbids_filter_price: 'Preisspanne',
+  cbids_filter_min: 'Min. €',
+  cbids_filter_max: 'Max. €',
+  cbids_filter_rating: 'Bewertung',
+  cbids_filter_distance: 'Entfernung',
+  cbids_filter_badge: 'Abzeichen',
+  cbids_filter_any: 'Alle',
+  cbids_filter_any_badge: 'Hat ein Abzeichen',
+  cbids_filter_favourites: 'Nur gemerkt',
+  cbids_filter_km: 'Bis zu {n} km',
+  cbids_filter_reset: 'Zurücksetzen',
+  cbids_filter_apply: 'Anwenden',
+  cbids_filter_none: 'Keine Angebote passen zu diesen Filtern.',
+  cbids_credibility: 'Glaubwürdigkeit',
+  cbids_eta_label: 'Geschätzte Zeit',
+  cbids_eta_h: 'Std.',
+  cbids_eta_min: 'Min.',
+  cbids_empty_closed_limit: 'Das Neustart-Limit ist erreicht ({n} von {max}).',
 };
 
 export default de;
