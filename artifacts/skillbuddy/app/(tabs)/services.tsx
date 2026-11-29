@@ -41,6 +41,7 @@ import useServices from '@/hooks/useServices';
 import useCategories from '@/hooks/useCategories';
 import { parseServicePrice } from '@/lib/servicePrice';
 import { withTabPagerPage } from '@/components/tabBar/TabPagerPage';
+import { isCapabilityEnabled } from '@/lib/capabilities';
 
 const ALL_ID = '__all__';
 
@@ -381,16 +382,19 @@ function ServicesScreen() {
             >
               <Text style={styles.emptyBtnText}>{t('services_get_custom_quote')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.emptyBtnOutline, { borderColor: c.primary }]}
-              onPress={() => router.push('/(tabs)/inbox' as any)}
-              activeOpacity={0.85}
-            >
-              <Feather name="message-circle" size={16} color={c.primary} />
-              <Text style={[styles.emptyBtnOutlineText, { color: c.primary }]}>
-                {t('services_start_live_chat')}
-              </Text>
-            </TouchableOpacity>
+            {/* Chat is flag-OFF (no conversation endpoint): no button for it. */}
+            {isCapabilityEnabled('chat') ? (
+              <TouchableOpacity
+                style={[styles.emptyBtnOutline, { borderColor: c.primary }]}
+                onPress={() => router.push('/(tabs)/inbox' as any)}
+                activeOpacity={0.85}
+              >
+                <Feather name="message-circle" size={16} color={c.primary} />
+                <Text style={[styles.emptyBtnOutlineText, { color: c.primary }]}>
+                  {t('services_start_live_chat')}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
             <TouchableOpacity
               style={[styles.emptyBtnOutline, { borderColor: c.primary }]}
               onPress={() => void retryNow()}
@@ -427,16 +431,18 @@ function ServicesScreen() {
             >
               <Text style={styles.emptyBtnText}>{t('services_get_custom_quote')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.emptyBtnOutline, { borderColor: c.primary }]}
-              onPress={() => router.push('/(tabs)/inbox' as any)}
-              activeOpacity={0.85}
-            >
-              <Feather name="message-circle" size={16} color={c.primary} />
-              <Text style={[styles.emptyBtnOutlineText, { color: c.primary }]}>
-                {t('services_start_live_chat')}
-              </Text>
-            </TouchableOpacity>
+            {isCapabilityEnabled('chat') ? (
+              <TouchableOpacity
+                style={[styles.emptyBtnOutline, { borderColor: c.primary }]}
+                onPress={() => router.push('/(tabs)/inbox' as any)}
+                activeOpacity={0.85}
+              >
+                <Feather name="message-circle" size={16} color={c.primary} />
+                <Text style={[styles.emptyBtnOutlineText, { color: c.primary }]}>
+                  {t('services_start_live_chat')}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
             {/* The filtered-empty state is the one from the phone screenshot:
                 give it the same Try Again as the truly-empty state, so a
                 surprising "0 available" is always one tap away from a refetch. */}

@@ -20,6 +20,7 @@ import ServerServiceRow from '@/components/ServerServiceRow';
 import useServices from '@/hooks/useServices';
 import useCategories from '@/hooks/useCategories';
 import type { CategoryResponse, ServiceListItem } from '@/types';
+import { isCapabilityEnabled } from '@/lib/capabilities';
 
 // ─── Suggestion types ────────────────────────────────────────────────────────
 type SuggestionKind = 'service' | 'category';
@@ -251,13 +252,16 @@ export default function SearchScreen() {
           >
             <Text style={styles.emptyBtnText}>{t('services_get_custom_quote')}</Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.emptyBtnOutline, { borderColor: c.primary }]}
-            onPress={() => router.push('/(tabs)/inbox' as any)}
-          >
-            <Feather name="message-circle" size={16} color={c.primary} />
-            <Text style={[styles.emptyBtnOutlineText, { color: c.primary }]}>{t('services_start_live_chat')}</Text>
-          </TouchableOpacity>
+          {/* Chat is flag-OFF (no conversation endpoint): no button for it. */}
+          {isCapabilityEnabled('chat') ? (
+            <TouchableOpacity
+              style={[styles.emptyBtnOutline, { borderColor: c.primary }]}
+              onPress={() => router.push('/(tabs)/inbox' as any)}
+            >
+              <Feather name="message-circle" size={16} color={c.primary} />
+              <Text style={[styles.emptyBtnOutlineText, { color: c.primary }]}>{t('services_start_live_chat')}</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       )}
 
