@@ -38,6 +38,7 @@ import {
   getBookingKey,
 } from '@/lib/bookingFields';
 import HomeScreenLayout from '@/components/HomeScreenLayout';
+import PilotRouteGate from '@/components/PilotRouteGate';
 import HomeOfferCard from '@/components/HomeOfferCard';
 import ServerCategoryTile from '@/components/ServerCategoryTile';
 import HomeBanners from '@/components/HomeBanners';
@@ -87,7 +88,7 @@ const SPECIALTIES = [
 ] as const;
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
-function HomeScreen() {
+function HomeScreenInner() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { theme, colors: c } = useTheme();
@@ -955,6 +956,24 @@ function ServiceOfferRow({ service }: { service: any }) {
       imageUri={resolveServiceImage(service) ?? workCover}
       onPress={() => router.push(`/service/${service.id}` as any)}
     />
+  );
+}
+
+/**
+ * The PILOT dashboard is this same Home tab in provider mode. The guard only
+ * engages for a PROVIDER role, and a PROVIDER role without a pilot profile is
+ * sent to the registration flow (redirecting to '/(tabs)' would be this screen).
+ * A CLIENT session renders the client home untouched.
+ */
+function HomeScreen() {
+  const { activeRole } = useRole();
+  return (
+    <PilotRouteGate
+      enabled={activeRole === 'PROVIDER'}
+      redirectTo="/profile/create-provider"
+    >
+      <HomeScreenInner />
+    </PilotRouteGate>
   );
 }
 

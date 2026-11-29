@@ -17,6 +17,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useCreditWallet, useProviderWallet } from '@/hooks/useWallet';
 import { useClientProfile } from '@/hooks/useClientProfile';
 import BackButton from '@/components/BackButton';
+import PilotRouteGate from '@/components/PilotRouteGate';
 import EmptyState from '@/components/EmptyState';
 import { centsOf } from '@/lib/earnings';
 import {
@@ -117,7 +118,7 @@ function SegmentHeader({ title, total, note }: { title: string; total?: string; 
   );
 }
 
-export default function WalletScreen() {
+function WalletScreenInner() {
   const insets = useSafeAreaInsets();
   const { colors: c } = useTheme();
   const { t, language } = useLanguage();
@@ -484,6 +485,16 @@ export default function WalletScreen() {
         )}
       </ScrollView>
     </View>
+  );
+}
+
+/** Dual-role: only the PILOT wallet is guarded; the client wallet stays open. */
+export default function WalletScreen() {
+  const { activeRole } = useRole();
+  return (
+    <PilotRouteGate enabled={activeRole === 'PROVIDER'}>
+      <WalletScreenInner />
+    </PilotRouteGate>
   );
 }
 

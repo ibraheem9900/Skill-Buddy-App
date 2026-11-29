@@ -14,6 +14,7 @@ import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import BackButton from '@/components/BackButton';
+import PilotRouteGate from '@/components/PilotRouteGate';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { authApi } from '@/services/api';
 import { formatIban, maskIban, validateIban } from '@/lib/iban';
@@ -25,7 +26,7 @@ import { formatIban, maskIban, validateIban } from '@/lib/iban';
  * screen never keeps a full IBAN after saving. Editing asks for confirmation.
  * No card number, CVC or expiry is collected for payouts.
  */
-export default function PayoutScreen() {
+function PayoutScreenInner() {
   const insets = useSafeAreaInsets();
   const { colors: c } = useTheme();
   const { t } = useLanguage();
@@ -244,6 +245,15 @@ export default function PayoutScreen() {
         <Text style={[styles.privacy, { color: c.mutedForeground }]}>{t('payout_privacy')}</Text>
       </KeyboardAwareScrollViewCompat>
     </View>
+  );
+}
+
+/** Pilot-only: a client-role deep link is redirected by the guard. */
+export default function PayoutScreen() {
+  return (
+    <PilotRouteGate>
+      <PayoutScreenInner />
+    </PilotRouteGate>
   );
 }
 

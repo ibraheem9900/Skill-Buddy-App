@@ -37,6 +37,7 @@ import { useLanguage, type TranslationKey } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import { useProviderWallet } from '@/hooks/useWallet';
 import BackButton from '@/components/BackButton';
+import PilotRouteGate from '@/components/PilotRouteGate';
 import EmptyState from '@/components/EmptyState';
 import {
   buildEarningsSummary,
@@ -76,7 +77,7 @@ function money(value: string | number | null | undefined, language: string): str
   return Number.isFinite(n) ? formatEuro(Math.round(n * 100), localeFor(language)) : formatEuro(0, localeFor(language));
 }
 
-export default function EarningsScreen() {
+function EarningsScreenInner() {
   const insets = useSafeAreaInsets();
   const { colors: c } = useTheme();
   const { t, language } = useLanguage();
@@ -292,6 +293,15 @@ export default function EarningsScreen() {
         </Text>
       </ScrollView>
     </View>
+  );
+}
+
+/** Pilot-only: a client-role deep link is redirected by the guard. */
+export default function EarningsScreen() {
+  return (
+    <PilotRouteGate>
+      <EarningsScreenInner />
+    </PilotRouteGate>
   );
 }
 

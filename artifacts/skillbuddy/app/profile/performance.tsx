@@ -6,6 +6,7 @@ import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import BackButton from '@/components/BackButton';
+import PilotRouteGate from '@/components/PilotRouteGate';
 import useProviderProfile from '@/hooks/useProviderProfile';
 import useProviderDashboard from '@/hooks/useProviderDashboard';
 import {
@@ -21,7 +22,7 @@ import {
  * compute yet (on-time arrival, cancellation rate) are shown as "—"; the period
  * selector changes income only until the backend accepts a period parameter.
  */
-export default function PerformanceScreen() {
+function PerformanceScreenInner() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { colors: c } = useTheme();
@@ -113,6 +114,15 @@ export default function PerformanceScreen() {
         <Text style={[styles.footnote, { color: c.mutedForeground }]}>{t('perf_footnote')}</Text>
       </ScrollView>
     </View>
+  );
+}
+
+/** Pilot-only: a client-role deep link is redirected by the guard. */
+export default function PerformanceScreen() {
+  return (
+    <PilotRouteGate>
+      <PerformanceScreenInner />
+    </PilotRouteGate>
   );
 }
 
