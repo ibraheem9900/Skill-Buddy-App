@@ -28,6 +28,7 @@ import {
   buildNearbyJobsQuery,
   classifyNearbyFailure,
   dedupeNearbyJobs,
+  filterJobsByApprovedSkills,
   filterNearbyJobs,
   hideExpiredNearbyJobs,
   isNewNearbyJob,
@@ -145,6 +146,12 @@ export function useNearbyJobs({ enabled = true }: Options = {}) {
 
   const sequencer = useRef(createRequestSequencer()).current;
   const jobsRef = useRef<NearbyJob[]>([]);
+  /**
+   * The ids the CURRENT list was narrowed to (null = the skills read failed, so
+   * nothing may be shown). Realtime events are checked against it too, so an
+   * `job.nearby_opened` can never insert a job outside the pilot's skills.
+   */
+  const approvedServicesRef = useRef<number[] | null>(null);
   /** One details loader per hook instance: TTL cache + in-flight de-dupe. */
   const detailsLoader = useRef(
     createDetailsLoader({
@@ -312,6 +319,7 @@ export function useNearbyJobs({ enabled = true }: Options = {}) {
           ? approvedSkillServiceIds(skillsResult.data)
           : null; // unknown (read failed): do not narrow the feed on a guess
         if (!sequencer.isCurrent(seq) || !mountedRef.current) return;
+        approvedServicesRef.current = approvedServices;
         if (approvedServices !== null && approvedServices.length === 0) {
           jobsRef.current = [];
           setJobs([]);
@@ -333,7 +341,12 @@ export function useNearbyJobs({ enabled = true }: Options = {}) {
         const locations = (Array.isArray(data) ? data : [])
           .map(parseNearbyLocation)
           .filter((item): item is NearbyJob => item !== null);
-        const listed = dedupeNearbyJobs(hideExpiredNearbyJobs(locations, Date.now()));
+        // Server-side `service_id` narrowing PLUS the app's own check: a job
+        // without a service_id, or outside the approved ids, is dropped here.
+        const listed = filterJobsByApprovedSkills(
+          dedupeNearbyJobs(hideExpiredNearbyJobs(locations, Date.now())),
+          approvedServices
+        );
         // A job that IS in a fresh list is available again: forget the verdict
         // an earlier `job.nearby_closed` left behind.
         for (const job of listed) clearNearbyJobGone(job.job_id);
@@ -468,6 +481,9 @@ export function useNearbyJobs({ enabled = true }: Options = {}) {
     if (!enabledRef.current) return;
     const item = parseNearbyLocation((event as { data?: unknown }).data);
     if (!item) return;
+    // Same rule as the list: only the pilot's approved services may appear.
+    const approved = approvedServicesRef.current;
+    if (!approved || !approved.includes(item.service_id)) return;
     const wasNew = isNewNearbyJob(jobsRef.current, item);
     clearNearbyJobGone(item.job_id);
     // The event is only a location hint: fetch the details before inserting so

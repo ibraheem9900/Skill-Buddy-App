@@ -110,6 +110,32 @@ export interface NearbyJob {
   detailsError?: boolean;
 }
 
+/**
+ * CLIENT-SIDE SKILL FILTER — the app's own half of the same rule the request
+ * already encodes (see approvedSkillServiceIds).
+ *
+ * The server is asked for the pilot's approved service ids, but the endpoint's
+ * own description says it returns "active skills first, then all others"; this
+ * filter is what makes "only my registered skills" true on screen. A job with
+ * no readable service_id is hidden, and so is everything when the skill list is
+ * unknown or empty — showing the whole feed on a missing list is exactly the
+ * leak this filter exists to prevent. The caller pairs it with the existing
+ * "no skills" / empty states, so the result is never a raw full list.
+ */
+export function filterJobsByApprovedSkills(
+  jobs: readonly NearbyJob[] | null | undefined,
+  approvedServiceIds: readonly number[] | null | undefined
+): NearbyJob[] {
+  const list = Array.isArray(jobs) ? jobs : [];
+  const allowed = new Set<number>();
+  for (const id of approvedServiceIds ?? []) {
+    if (typeof id === 'number' && Number.isInteger(id) && id > 0) allowed.add(id);
+  }
+  return list.filter(
+    (job) => typeof job?.service_id === 'number' && allowed.has(job.service_id)
+  );
+}
+
 /** Only set parameters are sent; a missing optional param means "server default". */
 export interface NearbyJobsQuery {
   /** Narrow the list (km). The server caps this at the provider's own radius. */
