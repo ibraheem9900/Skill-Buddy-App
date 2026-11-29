@@ -29,6 +29,8 @@ interface Props {
   muted?: boolean;
   /** Hide the points figure (e.g. a pure accounting line). */
   hidePoints?: boolean;
+  /** Keep whole euros whole (`€30`), the way the bid cards already printed them. */
+  trimCents?: boolean;
   align?: 'left' | 'right' | 'center';
 }
 
@@ -38,11 +40,12 @@ export default function Price({
   suffix = '',
   muted = false,
   hidePoints = false,
+  trimCents = false,
   align = 'left',
 }: Props) {
   const { colors: c } = useTheme();
   const { language } = useLanguage();
-  const parts = priceParts(amount, localeFor(language));
+  const parts = priceParts(amount, localeFor(language), 'pts', { trimCents });
   if (!parts) return null;
 
   if (hidePoints) {

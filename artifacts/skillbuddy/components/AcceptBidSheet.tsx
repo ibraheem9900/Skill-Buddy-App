@@ -14,13 +14,13 @@ import { useLanguage } from '@/context/LanguageContext';
 import BottomSheet from '@/components/BottomSheet';
 import {
   bidEtaParts,
-  formatBidPriceLocale,
   milestoneScheduleRange,
   type BidLocale,
 } from '@/lib/bid';
 import { formatDateTime, parseIsoDate } from '@/lib/jobDetail';
 import { formatScheduleLabel, splitTable } from '@/lib/jobSchedule';
 import type { BidResponse, JobResponse } from '@/types';
+import Price from '@/components/Price';
 
 interface Props {
   visible: boolean;
@@ -85,7 +85,7 @@ export default function AcceptBidSheet({
       </View>
     );
 
-  const price = bid ? formatBidPriceLocale(bid.offered_price, locale) : null;
+
   const eta = bid ? bidEtaParts(bid.eta_minutes) : null;
   const etaText = eta
     ? eta.kind === 'now'
@@ -202,7 +202,7 @@ export default function AcceptBidSheet({
             <Text style={[styles.priceLabel, { color: c.mutedForeground }]}>
               {t('cbids_accept_price')}
             </Text>
-            {price ? <Text style={[styles.price, { color: c.primary }]}>{price}</Text> : null}
+            {bid ? <Price amount={bid.offered_price} variant="stacked" trimCents /> : null}
             <Text style={[styles.priceHint, { color: c.mutedForeground }]}>
               {t('cbids_accept_price_hint')}
             </Text>

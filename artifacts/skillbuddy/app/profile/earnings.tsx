@@ -47,6 +47,7 @@ import {
 } from '@/lib/earnings';
 import { payoutSummary } from '@/lib/payouts';
 import { signedEuro } from '@/lib/walletCategories';
+import { formatEuro, localeFor } from '@/lib/pricePoints';
 import {
   canGoToNextTallinnWeek,
   shiftTallinnWeek,
@@ -69,9 +70,10 @@ const FIGURE_LABEL: Record<string, TranslationKey> = {
   vat: 'earnings_vat',
 };
 
-function money(value: string | number | null | undefined): string {
+/** Money from the API (euros) through the ONE formatter, two decimals kept. */
+function money(value: string | number | null | undefined, language: string): string {
   const n = Number(value ?? 0);
-  return Number.isFinite(n) ? `€${n.toFixed(2)}` : '€0.00';
+  return Number.isFinite(n) ? formatEuro(Math.round(n * 100), localeFor(language)) : formatEuro(0, localeFor(language));
 }
 
 export default function EarningsScreen() {
@@ -128,16 +130,16 @@ export default function EarningsScreen() {
           {wallet.status === 'loading' ? (
             <ActivityIndicator color="#FFF" style={{ marginVertical: 10 }} />
           ) : (
-            <Text style={styles.heroValue}>{money(wallet.balance)}</Text>
+            <Text style={styles.heroValue}>{money(wallet.balance, language)}</Text>
           )}
           <View style={styles.heroRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.heroSub}>{t('earnings_available')}</Text>
-              <Text style={styles.heroSubValue}>{available ? money(available) : '—'}</Text>
+              <Text style={styles.heroSubValue}>{available ? money(available, language) : '—'}</Text>
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.heroSub}>{t('earnings_held')}</Text>
-              <Text style={styles.heroSubValue}>{held ? money(held) : '—'}</Text>
+              <Text style={styles.heroSubValue}>{held ? money(held, language) : '—'}</Text>
             </View>
           </View>
         </View>
@@ -278,7 +280,7 @@ export default function EarningsScreen() {
                 </View>
                 <Text style={[styles.txAmount, { color: positive ? c.success : c.destructive }]}>
                   {positive ? '+' : ''}
-                  {money(tx.amount)}
+                  {money(tx.amount, language)}
                 </Text>
               </View>
             );

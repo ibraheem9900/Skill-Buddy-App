@@ -5,6 +5,7 @@ import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { formatDistance } from '@/lib/distance'
 import { formatBidDistanceLocale } from '@/lib/bid'
+import Price from '@/components/Price'
 import type { Bid } from '@/types';
 
 interface Props {
@@ -46,7 +47,7 @@ export default function BidCard({ bid, rank, onViewProfile, onChat, onAccept }: 
           </View>
         </View>
         <View style={styles.priceWrap}>
-          <Text style={[styles.price, { color: c.primary }]}>€{bid.price}</Text>
+          <Price amount={bid.price} variant="stacked" trimCents align="right" />
           <Text style={[styles.eta, { color: c.mutedForeground }]}>{t('bidcard_eta', { eta: bid.eta })}</Text>
         </View>
       </View>

@@ -46,6 +46,7 @@ import {
   SERVICE_RADIUS_MIN,
 } from '@/lib/nearbyJobs';
 import type { ProviderSkill, ServiceListItem } from '@/types';
+import { formatEuroAmount } from '@/lib/pricePoints';
 
 /**
  * "Become a Pilot" — the pilot application STEPPER (Part 1 item 7, Part 2 item 6).
@@ -555,7 +556,7 @@ export default function CreateProviderProfileScreen() {
         <View style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}>
           <Text style={[styles.reviewLabel, { color: c.mutedForeground }]}>{t('cp_step_personal')}</Text>
           <Text style={[styles.reviewValue, { color: c.text }]}>
-            {providerType} · €{rate} {t('cp_review_per_hour')} · {radius} km
+            {providerType} · {formatEuroAmount(rate)} {t('cp_review_per_hour')} · {radius} km
           </Text>
           <Text style={[styles.reviewSub, { color: c.mutedForeground }]} numberOfLines={3}>{bio.trim()}</Text>
 

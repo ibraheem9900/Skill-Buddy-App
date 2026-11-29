@@ -30,6 +30,7 @@ import {
 import { groupByTallinnWeek, payoutSummary } from '@/lib/payouts';
 import { tallinnWeekStart } from '@/lib/tallinnWeek';
 import { pointsToCents, signedPoints, sumPoints } from '@/lib/creditPoints';
+import { formatEuro, localeFor } from '@/lib/pricePoints';
 
 /**
  * Wallet — REAL data only, split into the segments the product asks for.
@@ -119,7 +120,7 @@ function SegmentHeader({ title, total, note }: { title: string; total?: string; 
 export default function WalletScreen() {
   const insets = useSafeAreaInsets();
   const { colors: c } = useTheme();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { activeRole } = useRole();
   const { user } = useAuth();
   const isProvider = activeRole === 'PROVIDER';
@@ -356,7 +357,7 @@ export default function WalletScreen() {
                   meta={[
                     row.created_at ? new Date(row.created_at).toLocaleDateString() : '',
                     jobId !== null ? t('p3_job_ref', { id: jobId }) : '',
-                    eur === null ? '' : t('cwallet_points_eur', { eur: `€${(eur / 100).toFixed(2)}` }),
+                    eur === null ? '' : t('cwallet_points_eur', { eur: formatEuro(eur, localeFor(language)) }),
                   ]
                     .filter(Boolean)
                     .join(' · ')}

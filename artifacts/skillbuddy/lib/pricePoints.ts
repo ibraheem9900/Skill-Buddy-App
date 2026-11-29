@@ -106,6 +106,37 @@ export function formatEuro(cents: number | null | undefined, locale = 'en-GB'): 
   }
 }
 
+/**
+ * `€30` for whole euros, `€30.50` when there are cents — the SAME visible
+ * output the app's older per-screen helpers printed, now locale-aware.
+ */
+export function formatEuroAdaptive(cents: number | null | undefined, locale = 'en-GB'): string {
+  if (typeof cents !== 'number' || !Number.isFinite(cents)) return '—';
+  const value = Math.round(cents) / 100;
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: 'EUR',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    }).format(value);
+  } catch {
+    const sign = value < 0 ? '-' : '';
+    const abs = Math.abs(value);
+    const tail = Math.round(abs * 100) % 100 === 0 ? String(Math.round(abs)) : abs.toFixed(2);
+    return `${sign}€${tail}`;
+  }
+}
+
+/** An amount string/number → adaptive euro text, or null when unreadable. */
+export function formatEuroAmount(
+  value: string | number | null | undefined,
+  locale = 'en-GB'
+): string | null {
+  const cents = amountToCents(value);
+  return cents === null ? null : formatEuroAdaptive(cents, locale);
+}
+
 /** `300 pts` (locale-aware grouping, sign kept). `—` for an unknown value. */
 export function formatPoints(points: number | null | undefined, locale = 'en-GB', suffix = 'pts'): string {
   if (typeof points !== 'number' || !Number.isFinite(points)) return '—';
@@ -133,11 +164,13 @@ export interface PriceParts {
 /**
  * Both representations of an amount, formatted for a locale.
  * Returns null when the amount cannot be read — callers render nothing at all.
+ * `trimCents` keeps whole euros whole ("€30", not "€30.00").
  */
 export function priceParts(
   value: string | number | null | undefined,
   locale = 'en-GB',
-  suffix = 'pts'
+  suffix = 'pts',
+  options: { trimCents?: boolean } = {}
 ): PriceParts | null {
   const cents = amountToCents(value);
   if (cents === null) return null;
@@ -146,7 +179,7 @@ export function priceParts(
   return {
     cents,
     points,
-    euro: formatEuro(cents, locale),
+    euro: options.trimCents ? formatEuroAdaptive(cents, locale) : formatEuro(cents, locale),
     pointsLabel: formatPoints(points, locale, suffix),
   };
 }

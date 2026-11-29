@@ -6,7 +6,9 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { type BidLocale } from '@/lib/bid';
+import { formatDurationMinutes } from '@/lib/bidRanking';
 import { adaptBid } from '@/lib/bidsAdapter';
+import Price from '@/components/Price';
 import {
   arrivalsFromBid,
   proposedTimesSummary,
@@ -148,11 +150,28 @@ export default function BidOfferCard({
           : null,
       };
     });
-  const price = ui.priceLabel;
   const distance = ui.distanceLabel;
   const rating = ui.ratingLabel;
   const showPhoto = !!ui.avatarUrl && !photoFailed;
   const accepted = bid.status === 'ACCEPTED';
+  /** The offer's own expected duration: the new field first, the legacy one after. */
+  const etaMinutes =
+    typeof bid.total_eta_minutes === 'number' && Number.isFinite(bid.total_eta_minutes)
+      ? bid.total_eta_minutes
+      : typeof bid.eta_minutes === 'number' && Number.isFinite(bid.eta_minutes)
+        ? bid.eta_minutes
+        : null;
+  const etaText = formatDurationMinutes(etaMinutes, {
+    h: t('cbids_eta_h'),
+    min: t('cbids_eta_min'),
+  });
+  /** The provider's OWN credibility (0–100), never the bid's ranking score. */
+  const credibility =
+    typeof provider.credibility_score === 'number' &&
+    Number.isFinite(provider.credibility_score) &&
+    provider.credibility_score >= 0
+      ? Math.round(provider.credibility_score)
+      : null;
 
   return (
     <Animated.View entering={isNew ? FadeInDown.duration(320) : undefined}>
@@ -242,6 +261,15 @@ export default function BidOfferCard({
                   <Text style={[styles.metaText, { color: c.mutedForeground }]}>{distance}</Text>
                 </>
               ) : null}
+              {credibility !== null ? (
+                <>
+                  <View style={[styles.dot, { backgroundColor: c.mutedForeground }]} />
+                  <Feather name="shield" size={11} color={c.mutedForeground} />
+                  <Text style={[styles.metaText, { color: c.mutedForeground }]}>
+                    {t('cbids_credibility')} {credibility}
+                  </Text>
+                </>
+              ) : null}
             </View>
             {provider.badge_tier ? (
               <Text style={[styles.tier, { color: c.primary }]} numberOfLines={1}>
@@ -251,8 +279,12 @@ export default function BidOfferCard({
           </View>
 
           <View style={styles.offerWrap}>
-            {price ? (
-              <Text style={[styles.price, { color: c.primary }]}>{price}</Text>
+            {/* The ONE price renderer: EUR (whole euros kept whole) + credit points. */}
+            <Price amount={bid.offered_price} variant="stacked" trimCents align="right" />
+            {etaText ? (
+              <Text style={[styles.eta, { color: c.mutedForeground }]} numberOfLines={1}>
+                {t('cbids_eta_label')}: {etaText}
+              </Text>
             ) : null}
           </View>
         </View>

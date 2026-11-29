@@ -23,6 +23,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useServiceFilters, DEFAULT_FILTERS } from '@/context/FilterContext';
 import useCategories from '@/hooks/useCategories';
 import RangeSlider from '@/components/RangeSlider';
+import { formatEuroAmount } from '@/lib/pricePoints';
 
 const { height: SCREEN_H } = Dimensions.get('window');
 const SHEET_HEIGHT = Math.round(SCREEN_H * 0.72);
@@ -193,7 +194,9 @@ export default function FilterScreen() {
           <View style={styles.priceRow}>
             <View style={[styles.priceBox, { borderColor: c.border, backgroundColor: c.muted }]}>
               <Text style={[styles.priceBoxLabel, { color: c.mutedForeground }]}>{t('filter_min')}</Text>
-              <Text style={[styles.priceBoxValue, { color: c.text }]}>€{minPrice}</Text>
+              <Text style={[styles.priceBoxValue, { color: c.text }]}>
+                {formatEuroAmount(minPrice)}
+              </Text>
             </View>
             <RangeSlider
               min={0}
@@ -207,7 +210,9 @@ export default function FilterScreen() {
             />
             <View style={[styles.priceBox, { borderColor: c.border, backgroundColor: c.muted }]}>
               <Text style={[styles.priceBoxLabel, { color: c.mutedForeground }]}>{t('filter_max')}</Text>
-              <Text style={[styles.priceBoxValue, { color: c.text }]}>€{maxPrice}</Text>
+              <Text style={[styles.priceBoxValue, { color: c.text }]}>
+                {formatEuroAmount(maxPrice)}
+              </Text>
             </View>
           </View>
 

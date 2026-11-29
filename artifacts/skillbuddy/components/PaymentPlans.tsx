@@ -13,6 +13,7 @@ import { useTheme } from '@/context/ThemeContext';
 import { useLanguage, type TranslationKey } from '@/context/LanguageContext';
 import { buildPlanCards, installmentPreview, payLaterDueDate, type PlanCard, type PlanMethod } from '@/lib/paymentPlans';
 import type { PaymentOptionsResponse } from '@/types';
+import { formatEuroAmount } from '@/lib/pricePoints';
 
 const TITLE: Record<PlanMethod, TranslationKey> = {
   PAY_NOW: 'plans_pay_now',
@@ -61,7 +62,9 @@ export default function PaymentPlans({ options, selected, onSelect, showSchedule
                 {t('plans_instalment_n', { n: row.labelIndex })} ·{' '}
                 {new Date(row.dateIso).toLocaleDateString()}
               </Text>
-              <Text style={[styles.scheduleAmount, { color: c.text }]}>€{row.amount}</Text>
+              <Text style={[styles.scheduleAmount, { color: c.text }]}>
+                {formatEuroAmount(row.amount)}
+              </Text>
             </View>
           ))}
         </View>

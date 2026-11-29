@@ -67,6 +67,7 @@ import { formatServiceHourlyPrice } from '@/lib/servicePrice';
 import { resolveServiceImage } from '@/lib/serviceImage';
 import { offersConfigFor } from '@/lib/homeLayout';
 import { useServiceGroupCover } from '@/hooks/useServiceMediaGroups';
+import { formatEuroAmount } from '@/lib/pricePoints';
 
 // No notifications backend exists yet (the API exposes no /notifications
 // endpoint), so the header bell never shows an unread badge — the previous
@@ -375,7 +376,7 @@ function HomeScreen() {
                           ? null
                           : clientDash.summary
                             ? formatAmountSpent(clientDash.summary.total_amount_spent)
-                            : '€0',
+                            : formatEuroAmount(0),
                     },
                   ].map((cell, i) => (
                     <View
@@ -478,7 +479,11 @@ function HomeScreen() {
                         )}
                       </View>
                       <View style={styles.bookingRight}>
-                        {!!price && <Text style={[styles.bookingPrice, { color: c.text }]}>€{price}</Text>}
+                        {!!price && (
+                          <Text style={[styles.bookingPrice, { color: c.text }]}>
+                            {formatEuroAmount(price)}
+                          </Text>
+                        )}
                         {!!status && (
                           <View style={[styles.bookingStatusBadge, { backgroundColor: c.primaryLight }]}>
                             <Text style={[styles.bookingStatusText, { color: c.primary }]} numberOfLines={1}>
@@ -589,7 +594,7 @@ function HomeScreen() {
                       title={job.title}
                       badge={categoryLabel}
                       description={job.address_text ?? null}
-                      price={job.final_price ? `€${job.final_price}` : null}
+                      price={job.final_price ? formatEuroAmount(job.final_price) : null}
                       meta={[
                         deadlineLabel ? t('home_jobs_bids_close', { date: deadlineLabel }) : null,
                         Number.isFinite(job.distance_km) ? t('home_jobs_distance', { n: job.distance_km.toFixed(1) }) : null,

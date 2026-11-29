@@ -8,6 +8,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { htmlToPlainText } from '@/lib/htmlText';
 import { TICKETS } from '@/data/ticketStore';
 import BackButton from '@/components/BackButton';
+import { formatEuroAmount } from '@/lib/pricePoints';
 
 const STATUS_KEYS = ['ticket_status_open', 'ticket_status_review', 'ticket_status_waiting', 'ticket_status_resolved', 'ticket_status_closed'] as const;
 const STATUS_STEPS = ['Open', 'In Review', 'Waiting', 'Resolved', 'Closed'] as const;
@@ -65,7 +66,9 @@ export default function TicketDetailScreen() {
           {ticket.amount !== undefined && (
             <View style={[styles.fieldBlock, { borderTopColor: c.border }]}>
               <Text style={[styles.fieldLabel, { color: c.mutedForeground }]}>{t('ticket_amount')}</Text>
-              <Text style={[styles.fieldValue, { color: c.text }]}>€{ticket.amount.toFixed(2)}</Text>
+              <Text style={[styles.fieldValue, { color: c.text }]}>
+                {formatEuroAmount(ticket.amount)}
+              </Text>
             </View>
           )}
           <View style={[styles.fieldBlock, { borderTopColor: c.border }]}>
