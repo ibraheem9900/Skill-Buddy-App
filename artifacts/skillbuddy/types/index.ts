@@ -1199,7 +1199,8 @@ export interface InvoiceResponse {
   platform_fee_amount: string;
   total_amount: string;
   currency: string;
-  payment_method?: PaymentMethod | null;
+  /** The invoice's plan (PaymentMethod enum), NOT the app's card-method union. */
+  payment_method?: 'PAY_NOW' | 'PAY_LATER' | 'INSTALLMENTS' | 'CREDIT_POINTS' | null;
   status: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'OVERDUE' | 'CANCELLED' | 'REFUNDED';
   amount_paid: string;
   due_date?: string | null;
