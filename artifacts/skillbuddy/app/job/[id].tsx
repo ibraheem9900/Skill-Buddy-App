@@ -153,7 +153,8 @@ import {
   stripScheduleBlock,
 } from '@/lib/timeSlots';
 import type { Bid, BidProvider } from '@/types';
-import { isMockPaymentJobId } from '@/features/payments/constants/paymentRules';
+import { isMockPaymentJobId, PAYMENT_UI_ENABLED } from '@/features/payments/constants/paymentRules';
+import InvoiceBreakdown from '@/components/InvoiceBreakdown';
 import PaymentJobDetailsScreen from '@/features/payments/screens/PaymentJobDetailsScreen';
 
 type SortMode = 'recommended' | 'lowPrice' | 'highRating' | 'distance' | 'badge';
@@ -187,7 +188,12 @@ function chunkPairs<T>(items: readonly T[]): T[][] {
 export default function JobDetailsRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const jobId = Array.isArray(id) ? id[0] : id;
-  if (isMockPaymentJobId(jobId)) return <PaymentJobDetailsScreen jobId={jobId as string} />;
+  // The demo job renders the mock payment details ONLY while the payment UI is
+  // switched on; with it off the id falls through to the real job screen, which
+  // reports an invalid/not-found id instead of a fixture.
+  if (PAYMENT_UI_ENABLED && isMockPaymentJobId(jobId)) {
+    return <PaymentJobDetailsScreen jobId={jobId as string} />;
+  }
   return <BiddingDashboardScreen />;
 }
 
@@ -1952,6 +1958,12 @@ function BiddingDashboardScreen() {
               </Text>
             </TouchableOpacity>
           ) : null}
+
+          {/* The invoice breakdown, from the backend's OWN figures
+              (GET /api/v1/jobs/{job_id}/invoice): net, VAT rate and amount, platform
+              fee, total and amount paid. Nothing is recomputed from a local VAT rate,
+              and the card is absent while the backend has no invoice for this job. */}
+          {perms.isOwner && numericId !== null ? <InvoiceBreakdown jobId={numericId} /> : null}
 
           {/* Confirm Payment. There is NO can_confirm_payment flag on JobResponse,
               so the gate is the backend's own status: only a job sitting in

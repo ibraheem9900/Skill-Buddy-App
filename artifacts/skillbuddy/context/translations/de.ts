@@ -3246,6 +3246,30 @@ const de = {
   cbids_eta_h: 'Std.',
   cbids_eta_min: 'Min.',
   cbids_empty_closed_limit: 'Das Neustart-Limit ist erreicht ({n} von {max}).',
+
+  // ── Rechnungsaufschlüsselung (echtes GET /jobs/{id}/invoice) ─────────────
+  invoice_title: 'Rechnung',
+  invoice_subtotal: 'Zwischensumme (ohne MwSt.)',
+  invoice_vat_with_rate: 'MwSt. ({rate}%)',
+  invoice_platform_fee: 'Plattformgebühr',
+  invoice_total: 'Gesamt',
+  invoice_amount_paid: 'Bezahlt',
+  invoice_due_date: 'Fällig am {date}',
+  invoice_escrow_released: 'Geld aus dem Treuhandkonto freigegeben',
+  invoice_status_unpaid: 'Unbezahlt',
+  invoice_status_partially_paid: 'Teilweise bezahlt',
+  invoice_status_paid: 'Bezahlt',
+  invoice_status_overdue: 'Überfällig',
+  invoice_status_cancelled: 'Storniert',
+  invoice_status_refunded: 'Erstattet',
+
+  // ── Zahlungsverfügbarkeit + Chat-Lesebestätigungen ───────────────────────
+  pay_ui_unavailable_title: 'Zahlungen sind noch nicht verfügbar',
+  pay_ui_unavailable_sub: 'Kartenzahlungen werden freigeschaltet, sobald der Zahlungsanbieter angebunden ist.',
+  chat_receipt_sent: 'Gesendet',
+  chat_receipt_delivered: 'Zugestellt',
+  chat_receipt_read: 'Gelesen',
+  chat_receipt_failed: 'Nicht gesendet',
 };
 
 export default de;

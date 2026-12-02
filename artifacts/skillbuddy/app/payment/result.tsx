@@ -1,11 +1,15 @@
 /**
  * /payment/result — processing, success/receipt, failure and expired.
  *
- * The mode is a route parameter, so one screen owns the whole outcome and the
- * processing screen can `replace` itself with the real result (no back into a
- * spinner).
+ * Gated with the rest of the payment flow: the result screen's receipt comes
+ * from the local mock service, so it is not rendered until a real gateway exists.
  */
 
 import PaymentResultScreen from '@/features/payments/screens/PaymentResultScreen';
+import PaymentUnavailable from '@/components/PaymentUnavailable';
+import { PAYMENT_UI_ENABLED } from '@/features/payments/constants/paymentRules';
 
-export default PaymentResultScreen;
+export default function PaymentResultRoute() {
+  if (!PAYMENT_UI_ENABLED) return <PaymentUnavailable />;
+  return <PaymentResultScreen />;
+}

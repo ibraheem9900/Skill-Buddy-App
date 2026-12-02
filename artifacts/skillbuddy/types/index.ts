@@ -1183,6 +1183,33 @@ export interface PaymentOptionsResponse {
 }
 
 /**
+ * GET /api/v1/jobs/{job_id}/invoice (InvoiceResponse).
+ *
+ * The backend's OWN money breakdown — net, VAT rate, VAT amount, platform fee,
+ * total, what has been paid, the invoice status and whether escrow has been
+ * released. The app never computes VAT from a local rate: it shows these fields.
+ */
+export interface InvoiceResponse {
+  id: number;
+  job_id: number;
+  subtotal: string;
+  vat_rate: string;
+  vat_amount: string;
+  platform_fee_rate: string;
+  platform_fee_amount: string;
+  total_amount: string;
+  currency: string;
+  payment_method?: PaymentMethod | null;
+  status: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'OVERDUE' | 'CANCELLED' | 'REFUNDED';
+  amount_paid: string;
+  due_date?: string | null;
+  disputed: boolean;
+  dispute_reason?: string | null;
+  disputed_at?: string | null;
+  escrow_released_at?: string | null;
+}
+
+/**
  * Body of the job "explanation" actions (schema JobDetailsRequest) — used by
  * POST /jobs/{job_id}/decline-by-provider AND its siblings decline-by-client,
  * pause-by-client, pause-by-provider and blocker. The schema's own description:

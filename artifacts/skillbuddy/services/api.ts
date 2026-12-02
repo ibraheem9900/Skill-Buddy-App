@@ -17,7 +17,7 @@ import {
 import { MY_MEDIA_PATH } from '@/lib/myMedia';
 import { MEDIA_ITEM_PATH, type MediaUpdatePatch } from '@/lib/mediaEdit';
 import type { NearbyJob } from '@/lib/nearbyJobs';
-import type { ProviderProfile, ProviderSkill, ProviderSkillCreatePayload, ProviderSkillUpdatePayload, ProviderDashboardSummary, ProviderStatusResponse, AddressResponse, AddressCreatePayload, AddressUpdatePayload, AddressCountryResponse, AddressRegionResponse, CategoryResponse, CategoryDetailResponse, ServiceListItem, ServiceDetailResponse, ServiceMediaItem, ServiceInclusionOption, CreateJobRequest, UpdateJobRequest, JobAddressCreate, JobAddressUpdate, JobAddressResponse, JobActionResponse, JobAssignProviderRequest, JobCancelRequest, CancellationQuote, PaymentOptionsResponse, JobDetailsRequest, JobResponse, JobListItem, ListJobsParams, ClientProfileResponse, ClientDashboardSummary, ClientBookingsResponse, FavoriteListResponse, FavoriteResponse, FavoriteItemResponse, CertificationListResponse, CertificationUploadResponse, CertificationResponse, CreditWalletDetailResponse, ProviderWalletDetailResponse, BidResponse, BidCreateRequest, JobBidsResponse, BidUpdateRequest, BidRejectRequest, ListMyBidsParams, JobMilestoneResponse, JobMilestoneCreate, UpdateJobMilestoneRequest,
+import type { ProviderProfile, ProviderSkill, ProviderSkillCreatePayload, ProviderSkillUpdatePayload, ProviderDashboardSummary, ProviderStatusResponse, AddressResponse, AddressCreatePayload, AddressUpdatePayload, AddressCountryResponse, AddressRegionResponse, CategoryResponse, CategoryDetailResponse, ServiceListItem, ServiceDetailResponse, ServiceMediaItem, ServiceInclusionOption, CreateJobRequest, UpdateJobRequest, JobAddressCreate, JobAddressUpdate, JobAddressResponse, JobActionResponse, JobAssignProviderRequest, JobCancelRequest, CancellationQuote,   PaymentOptionsResponse, InvoiceResponse, JobDetailsRequest, JobResponse, JobListItem, ListJobsParams, ClientProfileResponse, ClientDashboardSummary, ClientBookingsResponse, FavoriteListResponse, FavoriteResponse, FavoriteItemResponse, CertificationListResponse, CertificationUploadResponse, CertificationResponse, CreditWalletDetailResponse, ProviderWalletDetailResponse, BidResponse, BidCreateRequest, JobBidsResponse, BidUpdateRequest, BidRejectRequest, ListMyBidsParams, JobMilestoneResponse, JobMilestoneCreate, UpdateJobMilestoneRequest,
   CategoryMediaGroup,
   MediaItem,
   PublicMediaPage,
@@ -1765,6 +1765,18 @@ export const authApi = {
       return Promise.reject(new Error(`getPaymentOptions: invalid job id ${String(jobId)}`));
     }
     return api.get<PaymentOptionsResponse>(`/api/v1/jobs/${jobId}/payment-options`);
+  },
+
+  /**
+   * GET /api/v1/jobs/{job_id}/invoice — the backend's own money breakdown
+   * (subtotal, VAT rate/amount, platform fee, total, amount paid, status,
+   * escrow release). VERIFIED LIVE (no token): 401 → the route exists.
+   */
+  getJobInvoice: (jobId: number) => {
+    if (!isValidJobId(jobId)) {
+      return Promise.reject(new Error(`getJobInvoice: invalid job id ${String(jobId)}`));
+    }
+    return api.get<InvoiceResponse>(`/api/v1/jobs/${jobId}/invoice`);
   },
 
   cancelJob: (jobId: number, payload: JobCancelRequest) => {

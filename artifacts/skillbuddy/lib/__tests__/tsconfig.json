@@ -111,6 +111,7 @@
     "./round3Safety.test.ts",
     "./round4Part2.test.ts",
     "./round5Release.test.ts",
-    "./round6Part3.test.ts"
+    "./round6Part3.test.ts",
+    "./invoiceSummary.test.ts"
   ]
 }

@@ -56,7 +56,7 @@ export const ARRIVAL_RESPONSE_MS = ARRIVAL_RESPONSE_MINUTES * 60_000;
  * panel at the bottom of the Payment screen, which switches the mock stats,
  * saved cards, credit balance, payment result and timer.
  */
-export const PAYMENT_MOCK_CONTROLS_ENABLED = true;
+export const PAYMENT_MOCK_CONTROLS_ENABLED = false;
 
 /**
  * Platform gating for the wallet buttons. It is NOT enforced in the dummy UI
@@ -70,11 +70,17 @@ export const PLATFORM_GATING = {
 } as const;
 
 /**
- * Master switch for the dummy payment UI entry points (accept-bid hand-off and
- * the Post-a-Job card gate). Flip to false to restore the pre-payment behaviour
- * without deleting any screen — useful while the API is being connected.
+ * Master switch for the payment UI entry points (accept-bid hand-off, the
+ * Post-a-Job card gate and every /payment* route).
+ *
+ * OFF: the screens in features/payments still read from services/paymentsService,
+ * which is a LOCAL MOCK (every call carries a `TODO API:` line) — no
+ * payment-methods, cards, receipt or intent-confirmation endpoint is deployed.
+ * Rendering it would invent a job, a saved card and a successful charge, so the
+ * routes show an honest "not available yet" state and accepting a bid returns to
+ * Job Details, where the real POST /jobs/{id}/confirm-payment action lives.
  */
-export const PAYMENT_UI_ENABLED = true;
+export const PAYMENT_UI_ENABLED = false;
 
 /** Mock job id: `/job/pay-demo` renders the Short Listed demo details. */
 export const MOCK_PAYMENT_JOB_ID = 'pay-demo';

@@ -3243,6 +3243,30 @@ const et = {
   cbids_eta_h: 'h',
   cbids_eta_min: 'min',
   cbids_empty_closed_limit: 'Taaskäivituste piirang on täis ({n}/{max}).',
+
+  // ── Arve jaotus (päris GET /jobs/{id}/invoice) ───────────────────────────
+  invoice_title: 'Arve',
+  invoice_subtotal: 'Vahesumma (ilma käibemaksuta)',
+  invoice_vat_with_rate: 'Käibemaks ({rate}%)',
+  invoice_platform_fee: 'Platvormi tasu',
+  invoice_total: 'Kokku',
+  invoice_amount_paid: 'Makstud',
+  invoice_due_date: 'Tähtaeg {date}',
+  invoice_escrow_released: 'Raha vabastati deposiidist',
+  invoice_status_unpaid: 'Maksmata',
+  invoice_status_partially_paid: 'Osaliselt makstud',
+  invoice_status_paid: 'Makstud',
+  invoice_status_overdue: 'Tähtaeg ületatud',
+  invoice_status_cancelled: 'Tühistatud',
+  invoice_status_refunded: 'Tagastatud',
+
+  // ── Maksete kättesaadavus + vestluse kinnitusmärgid ─────────────────────
+  pay_ui_unavailable_title: 'Makseid veel ei saa teha',
+  pay_ui_unavailable_sub: 'Kaardimaksed avanevad, kui makseteenuse pakkuja on ühendatud.',
+  chat_receipt_sent: 'Saadetud',
+  chat_receipt_delivered: 'Kohale toimetatud',
+  chat_receipt_read: 'Loetud',
+  chat_receipt_failed: 'Ei ole saadetud',
 };
 
 export default et;

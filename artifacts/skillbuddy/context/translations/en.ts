@@ -3293,6 +3293,30 @@ const en = {
   cbids_eta_h: 'h',
   cbids_eta_min: 'min',
   cbids_empty_closed_limit: 'The restart limit is reached ({n} of {max}).',
+
+  // ── Invoice breakdown (real GET /jobs/{id}/invoice) ───────────────────────
+  invoice_title: 'Invoice',
+  invoice_subtotal: 'Subtotal (excl. VAT)',
+  invoice_vat_with_rate: 'VAT ({rate}%)',
+  invoice_platform_fee: 'Platform fee',
+  invoice_total: 'Total',
+  invoice_amount_paid: 'Paid',
+  invoice_due_date: 'Due {date}',
+  invoice_escrow_released: 'Funds released from escrow',
+  invoice_status_unpaid: 'Unpaid',
+  invoice_status_partially_paid: 'Partially paid',
+  invoice_status_paid: 'Paid',
+  invoice_status_overdue: 'Overdue',
+  invoice_status_cancelled: 'Cancelled',
+  invoice_status_refunded: 'Refunded',
+
+  // ── Payment availability + chat receipts ──────────────────────────────────
+  pay_ui_unavailable_title: 'Payments are not available yet',
+  pay_ui_unavailable_sub: 'Card payments unlock once the payment provider is connected.',
+  chat_receipt_sent: 'Sent',
+  chat_receipt_delivered: 'Delivered',
+  chat_receipt_read: 'Read',
+  chat_receipt_failed: 'Not sent',
 };
 
 export default en;

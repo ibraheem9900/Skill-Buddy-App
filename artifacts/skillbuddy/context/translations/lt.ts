@@ -3243,6 +3243,30 @@ const lt = {
   cbids_eta_h: 'val.',
   cbids_eta_min: 'min',
   cbids_empty_closed_limit: 'Restartavimo limitas pasiektas ({n} iš {max}).',
+
+  // ── Sąskaitos išskaidymas (tikrasis GET /jobs/{id}/invoice) ─────────────
+  invoice_title: 'Sąskaita',
+  invoice_subtotal: 'Suma be PVM',
+  invoice_vat_with_rate: 'PVM ({rate}%)',
+  invoice_platform_fee: 'Platformos mokestis',
+  invoice_total: 'Iš viso',
+  invoice_amount_paid: 'Sumokėta',
+  invoice_due_date: 'Mokėti iki {date}',
+  invoice_escrow_released: 'Lėšos atlaisvintos iš depozito',
+  invoice_status_unpaid: 'Nesumokėta',
+  invoice_status_partially_paid: 'Iš dalies sumokėta',
+  invoice_status_paid: 'Sumokėta',
+  invoice_status_overdue: 'Pradelsta',
+  invoice_status_cancelled: 'Atšaukta',
+  invoice_status_refunded: 'Grąžinta',
+
+  // ── Mokėjimų prieinamumas + pokalbių patvirtinimai ─────────────────────
+  pay_ui_unavailable_title: 'Mokėjimai dar neprieinami',
+  pay_ui_unavailable_sub: 'Kortelių mokėjimai bus įjungti, kai bus prijungtas mokėjimų tiekėjas.',
+  chat_receipt_sent: 'Išsiųsta',
+  chat_receipt_delivered: 'Pristatyta',
+  chat_receipt_read: 'Perskaityta',
+  chat_receipt_failed: 'Neišsiųsta',
 };
 
 export default lt;

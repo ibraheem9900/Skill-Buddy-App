@@ -3243,6 +3243,30 @@ const lv = {
   cbids_eta_h: 'st.',
   cbids_eta_min: 'min',
   cbids_empty_closed_limit: 'Restartēšanas limits ir sasniegts ({n} no {max}).',
+
+  // ── Rēķina sadalījums (īstais GET /jobs/{id}/invoice) ───────────────────
+  invoice_title: 'Rēķins',
+  invoice_subtotal: 'Starpsumma (bez PVN)',
+  invoice_vat_with_rate: 'PVN ({rate}%)',
+  invoice_platform_fee: 'Platformas maksa',
+  invoice_total: 'Kopā',
+  invoice_amount_paid: 'Samaksāts',
+  invoice_due_date: 'Jāsamaksā līdz {date}',
+  invoice_escrow_released: 'Līdzekļi atbrīvoti no depozīta',
+  invoice_status_unpaid: 'Nav samaksāts',
+  invoice_status_partially_paid: 'Daļēji samaksāts',
+  invoice_status_paid: 'Samaksāts',
+  invoice_status_overdue: 'Kavēts',
+  invoice_status_cancelled: 'Atcelts',
+  invoice_status_refunded: 'Atmaksāts',
+
+  // ── Maksājumu pieejamība + tērzēšanas apstiprinājumi ────────────────────
+  pay_ui_unavailable_title: 'Maksājumi vēl nav pieejami',
+  pay_ui_unavailable_sub: 'Kartes maksājumi tiks aktivizēti, kad būs pievienots maksājumu pakalpojumu sniedzējs.',
+  chat_receipt_sent: 'Nosūtīts',
+  chat_receipt_delivered: 'Piegādāts',
+  chat_receipt_read: 'Lasīts',
+  chat_receipt_failed: 'Nav nosūtīts',
 };
 
 export default lv;
