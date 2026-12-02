@@ -10,6 +10,7 @@ import type { LanguageCode } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import { useRole } from '@/context/RoleContext';
 import { useClientProfile } from '@/hooks/useClientProfile';
+import { PAYMENT_UI_ENABLED } from '@/features/payments/constants/paymentRules';
 
 const LANGUAGES: { code: LanguageCode; name: string }[] = [
   { code: 'en', name: 'English' },
@@ -120,20 +121,26 @@ export default function SettingsScreen() {
           ))}
         </View>
 
-        {/* Payment methods — the same mock service as the payment flow. */}
-        <Text style={[styles.sectionTitle, { color: c.mutedForeground }]}>
-          {t('settings_payment')}
-        </Text>
-        <TouchableOpacity
-          style={[styles.card, styles.row, { backgroundColor: c.card, borderColor: c.border }]}
-          onPress={() => router.push('/payment/saved-cards' as any)}
-        >
-          <View style={styles.paymentRow}>
-            <Feather name="credit-card" size={16} color={c.primary} />
-            <Text style={[styles.rowLabel, { color: c.text }]}>{t('pay_cards_title')}</Text>
-          </View>
-          <Feather name="chevron-right" size={18} color={c.border} />
-        </TouchableOpacity>
+        {/* Payment methods — the saved-card screen is still the mock service and
+            every payment route is gated by PAYMENT_UI_ENABLED, so this row is hidden
+            rather than leading into an "unavailable" dead end. */}
+        {PAYMENT_UI_ENABLED ? (
+          <>
+            <Text style={[styles.sectionTitle, { color: c.mutedForeground }]}>
+              {t('settings_payment')}
+            </Text>
+            <TouchableOpacity
+              style={[styles.card, styles.row, { backgroundColor: c.card, borderColor: c.border }]}
+              onPress={() => router.push('/payment/saved-cards' as any)}
+            >
+              <View style={styles.paymentRow}>
+                <Feather name="credit-card" size={16} color={c.primary} />
+                <Text style={[styles.rowLabel, { color: c.text }]}>{t('pay_cards_title')}</Text>
+              </View>
+              <Feather name="chevron-right" size={18} color={c.border} />
+            </TouchableOpacity>
+          </>
+        ) : null}
 
         <Text style={[styles.sectionTitle, { color: c.mutedForeground }]}>{t('settings_account')}</Text>
         <TouchableOpacity

@@ -155,6 +155,7 @@ import {
 import type { Bid, BidProvider } from '@/types';
 import { isMockPaymentJobId, PAYMENT_UI_ENABLED } from '@/features/payments/constants/paymentRules';
 import InvoiceBreakdown from '@/components/InvoiceBreakdown';
+import PaymentOptionsReadOnly from '@/components/PaymentOptionsReadOnly';
 import PaymentJobDetailsScreen from '@/features/payments/screens/PaymentJobDetailsScreen';
 
 type SortMode = 'recommended' | 'lowPrice' | 'highRating' | 'distance' | 'badge';
@@ -1964,6 +1965,16 @@ function BiddingDashboardScreen() {
               fee, total and amount paid. Nothing is recomputed from a local VAT rate,
               and the card is absent while the backend has no invoice for this job. */}
           {perms.isOwner && numericId !== null ? <InvoiceBreakdown jobId={numericId} /> : null}
+
+          {/* The REAL plan eligibility for this job's invoice (GET
+              /api/v1/jobs/{job_id}/payment-options), READ-ONLY: which of Pay Now /
+              Pay Later / Instalments the client may use, with the server's own
+              reason when one is not available. No button and no pay action —
+              PAYMENT_UI_ENABLED stays false, and the card is absent while the
+              endpoint is unavailable. */}
+          {perms.isOwner && numericId !== null ? (
+            <PaymentOptionsReadOnly jobId={numericId} />
+          ) : null}
 
           {/* Confirm Payment. There is NO can_confirm_payment flag on JobResponse,
               so the gate is the backend's own status: only a job sitting in

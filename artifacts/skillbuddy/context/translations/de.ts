@@ -3270,6 +3270,15 @@ const de = {
   chat_receipt_delivered: 'Zugestellt',
   chat_receipt_read: 'Gelesen',
   chat_receipt_failed: 'Nicht gesendet',
+
+  // ── Payment option eligibility (read-only) ────────────────────────────────
+  payopt_title: 'Zahlungsoptionen',
+  payopt_sub: 'Die Verfügbarkeit wird für diesen Auftrag vom Zahlungsdienst festgelegt.',
+  payopt_eligible: 'Verfügbar',
+  payopt_not_eligible: 'Nicht verfügbar',
+  payopt_instalments_count: '{n} Raten',
+  payopt_due_in_days: 'Fällig in {n} Tagen',
+  fb_denials_used: 'Ablehnungen: {used} von {limit}',
 };
 
 export default de;

@@ -3267,6 +3267,15 @@ const lt = {
   chat_receipt_delivered: 'Pristatyta',
   chat_receipt_read: 'Perskaityta',
   chat_receipt_failed: 'Neišsiųsta',
+
+  // ── Payment option eligibility (read-only) ────────────────────────────────
+  payopt_title: 'Mokėjimo parinktys',
+  payopt_sub: 'Galimybes šiam darbui nustato mokėjimo paslauga.',
+  payopt_eligible: 'Galima',
+  payopt_not_eligible: 'Negalima',
+  payopt_instalments_count: '{n} dalių',
+  payopt_due_in_days: 'Mokėti po {n} dienų',
+  fb_denials_used: 'Atsisakymai: {used} iš {limit}',
 };
 
 export default lt;

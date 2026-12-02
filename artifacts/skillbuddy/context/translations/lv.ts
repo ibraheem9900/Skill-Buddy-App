@@ -3267,6 +3267,15 @@ const lv = {
   chat_receipt_delivered: 'Piegādāts',
   chat_receipt_read: 'Lasīts',
   chat_receipt_failed: 'Nav nosūtīts',
+
+  // ── Payment option eligibility (read-only) ────────────────────────────────
+  payopt_title: 'Maksājuma iespējas',
+  payopt_sub: 'Pieejamību šim darbam nosaka maksājumu pakalpojums.',
+  payopt_eligible: 'Pieejams',
+  payopt_not_eligible: 'Nav pieejams',
+  payopt_instalments_count: '{n} iemaksas',
+  payopt_due_in_days: 'Jāsamaksā pēc {n} dienām',
+  fb_denials_used: 'Noraidījumi: {used} no {limit}',
 };
 
 export default lv;

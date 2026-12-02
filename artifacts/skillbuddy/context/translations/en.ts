@@ -3317,6 +3317,15 @@ const en = {
   chat_receipt_delivered: 'Delivered',
   chat_receipt_read: 'Read',
   chat_receipt_failed: 'Not sent',
+
+  // ── Payment option eligibility (read-only) ────────────────────────────────
+  payopt_title: 'Payment options',
+  payopt_sub: 'Availability is decided by the payment service for this job.',
+  payopt_eligible: 'Eligible',
+  payopt_not_eligible: 'Not eligible',
+  payopt_instalments_count: '{n} instalments',
+  payopt_due_in_days: 'Due in {n} days',
+  fb_denials_used: 'Denials used: {used} of {limit}',
 };
 
 export default en;

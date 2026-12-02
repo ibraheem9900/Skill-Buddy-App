@@ -3267,6 +3267,15 @@ const et = {
   chat_receipt_delivered: 'Kohale toimetatud',
   chat_receipt_read: 'Loetud',
   chat_receipt_failed: 'Ei ole saadetud',
+
+  // ── Payment option eligibility (read-only) ────────────────────────────────
+  payopt_title: 'Maksmise valikud',
+  payopt_sub: 'Saadavuse otsustab selle töö jaoks maksuteenus.',
+  payopt_eligible: 'Saadaval',
+  payopt_not_eligible: 'Ei ole saadaval',
+  payopt_instalments_count: '{n} osamakset',
+  payopt_due_in_days: 'Tähtaeg {n} päeva pärast',
+  fb_denials_used: 'Keeldumisi kasutatud: {used}/{limit}',
 };
 
 export default et;
