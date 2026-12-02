@@ -182,8 +182,11 @@ export function firstErrorMessage(body: unknown): string | null {
 /* ── Status enum + labels ──────────────────────────────────────────────────── */
 
 /**
- * The 14 JobStatus values, in the order the live OpenAPI documents them. The
- * status filter offers exactly these — nothing invented, nothing missing.
+ * The 17 JobStatus values, in the order the live OpenAPI documents them. The
+ * status filter offers exactly these — nothing invented, nothing missing. The
+ * two DISPUTED_* values are included deliberately: a disputed job used to fall
+ * through the resolver to "Unknown", and leaving them out of the filter hid
+ * every disputed job from the list.
  */
 export const JOB_STATUS_VALUES = [
   'DRAFT',
@@ -195,6 +198,8 @@ export const JOB_STATUS_VALUES = [
   'DECLINED_BY_CLIENT',
   'PAUSED_BY_CLIENT',
   'PAUSED_BY_PROVIDER',
+  'DISPUTED_BY_CLIENT',
+  'DISPUTED_BY_PROVIDER',
   'BLOCKED',
   'COMPLETED',
   'CANCELLED',

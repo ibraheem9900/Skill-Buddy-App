@@ -114,6 +114,7 @@
     "./round6Part3.test.ts",
     "./invoiceSummary.test.ts",
     "./chatUi.test.ts",
-    "./arrivalWindow.test.ts"
+    "./arrivalWindow.test.ts",
+    "./denialLimit.test.ts"
   ]
 }

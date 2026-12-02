@@ -20,6 +20,7 @@ import { POPUP_FADE_IN_MS, POPUP_FADE_OUT_MS } from '@/lib/motion';
 import type { FeedbackFailureKind } from '@/lib/feedback';
 import type { DisputeAttachment, DisputeRemoveFailure } from '@/lib/disputeImages';
 import { authorLabelKind, type FeedbackSide, type TaskFeedback } from '@/lib/taskFeedback';
+import { denialUsage } from '@/lib/denialLimit';
 
 /**
  * Task feedback history — GET /api/v1/jobs/{job_id}/milestones/{milestone_id}/feedback
@@ -282,11 +283,22 @@ export default function TaskFeedbackScreen() {
         </View>
       );
     }
+    // The per-Task denial allowance, counted from the REAL rows on this list
+    // (the job has no denial counter field). Shown only once a denial exists.
+    const denials = denialUsage(items);
     return (
       <>
         <Text style={[styles.subtitle, { color: c.mutedForeground }]}>
           {t('fb_task_feedback_sub')}
         </Text>
+        {denials.used > 0 ? (
+          <View style={styles.denialNote}>
+            <Feather name="alert-circle" size={12} color={c.mutedForeground} />
+            <Text style={[styles.denialText, { color: c.mutedForeground }]}>
+              {t('fb_denials_used', { used: denials.used, limit: denials.limit })}
+            </Text>
+          </View>
+        ) : null}
         <View style={styles.list}>
           {items.map((item) => (
             <TaskFeedbackCard
@@ -428,6 +440,8 @@ const styles = StyleSheet.create({
   headerSpacer: { width: 40 },
   content: { padding: 20, gap: 14 },
   subtitle: { fontFamily: 'Manrope_400Regular', fontSize: 13, lineHeight: 19 },
+  denialNote: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
+  denialText: { fontFamily: 'Manrope_400Regular', fontSize: 11.5, flex: 1 },
   list: { gap: 12 },
   stateWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 24 },
   stateCard: {
