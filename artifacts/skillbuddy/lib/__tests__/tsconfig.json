@@ -113,6 +113,7 @@
     "./round5Release.test.ts",
     "./round6Part3.test.ts",
     "./invoiceSummary.test.ts",
-    "./chatUi.test.ts"
+    "./chatUi.test.ts",
+    "./arrivalWindow.test.ts"
   ]
 }
