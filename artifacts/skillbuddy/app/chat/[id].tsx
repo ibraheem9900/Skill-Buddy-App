@@ -21,6 +21,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import BackButton from '@/components/BackButton';
 import EmptyState from '@/components/EmptyState';
 import type { ChatMessage, ChatThread } from '@/types';
+import { bubbleLayout, directionOf } from '@/lib/chatUi';
 
 // No chat backend exists yet (the live API exposes no chat/threads/messages
 // endpoints), so there are no real threads or messages to render. The local
@@ -71,9 +72,23 @@ export default function ChatThreadScreen() {
   };
 
   const renderMessage = ({ item }: { item: ChatMessage }) => {
-    const isMe = item.sender === 'me';
+    // One rule for both bubbles (lib/chatUi): sent is right/brand, received is
+    // left/neutral. The screen renders no message until a chat backend exists.
+    const direction = directionOf(item.sender, 'me');
+    const layout = bubbleLayout(direction);
+    const isMe = direction === 'outgoing';
+    const bubbleStyle = [
+      styles.bubble,
+      { backgroundColor: layout.tone === 'primary' ? c.primary : c.card },
+      layout.tailCorner === 'bottom-right'
+        ? { borderBottomRightRadius: 4 }
+        : { borderBottomLeftRadius: 4 },
+    ];
     return (
-      <Animated.View entering={FadeIn.duration(200)} style={[styles.msgRow, isMe && styles.msgRowMe]}>
+      <Animated.View
+        entering={FadeIn.duration(200)}
+        style={[styles.msgRow, layout.align === 'flex-end' && styles.msgRowMe]}
+      >
         {!isMe && (
           <View style={[styles.avatar, { backgroundColor: c.primaryLight }]}>
             <Text style={[styles.avatarText, { color: c.primary }]}>{thread.participant.name.charAt(0)}</Text>
@@ -81,11 +96,11 @@ export default function ChatThreadScreen() {
         )}
         <View style={styles.msgContent}>
           {item.image ? (
-            <View style={[styles.bubble, isMe ? { backgroundColor: c.primary, borderBottomRightRadius: 4 } : { backgroundColor: c.card, borderBottomLeftRadius: 4 }, { padding: 4 }]}>
+            <View style={[bubbleStyle, { padding: 4 }]}>
               <Image source={{ uri: item.image }} style={[styles.msgImage, { borderRadius: 12 }]} contentFit="cover" />
             </View>
           ) : item.voice ? (
-            <View style={[styles.bubble, isMe ? { backgroundColor: c.primary, borderBottomRightRadius: 4 } : { backgroundColor: c.card, borderBottomLeftRadius: 4 }, styles.voiceBubble]}>
+            <View style={[bubbleStyle, styles.voiceBubble]}>
               <TouchableOpacity style={styles.playBtn}>
                 <Feather name="play" size={18} color="#FFF" />
               </TouchableOpacity>
@@ -97,7 +112,7 @@ export default function ChatThreadScreen() {
               <Text style={styles.voiceDuration}>0:{String(item.voiceDuration ?? 0).padStart(2, '0')}</Text>
             </View>
           ) : (
-            <View style={[styles.bubble, isMe ? { backgroundColor: c.primary, borderBottomRightRadius: 4 } : { backgroundColor: c.card, borderBottomLeftRadius: 4 }]}>
+            <View style={bubbleStyle}>
               <Text style={[styles.msgText, { color: c.text }, isMe && styles.msgTextMe]}>{item.text}</Text>
             </View>
           )}

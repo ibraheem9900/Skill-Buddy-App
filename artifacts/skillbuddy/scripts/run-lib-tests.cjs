@@ -113,6 +113,7 @@ const TEST_FILES = [
   'round2CancelReputation.test.js',
   'round2Home.test.js',
   'invoiceSummary.test.js',
+  'chatUi.test.js',
 ];
 
 const VERBOSE = process.argv.includes('--verbose') || process.argv.includes('-v');
