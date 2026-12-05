@@ -2,12 +2,19 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   authApi,
-  ACCESS_TOKEN_KEY,
-  REFRESH_TOKEN_KEY,
+  cancelPendingSessionWork,
   setSessionExpiredHandler,
   setUserRefreshedHandler,
 } from '@/services/api';
-import { deleteSecureItem, getSecureItem, setSecureItem } from '@/lib/secureStorage';
+import { authTokenStorage } from '@/lib/secureStorage';
+import {
+  clearAuthStorage,
+  currentSessionEpoch,
+  hasStoredSession,
+  isSessionCurrent,
+  runLogout,
+  writeSessionTokens,
+} from '@/lib/sessionLogout';
 import type { User } from '@/types';
 import { resetUserSession } from '@/lib/sessionReset';
 
@@ -88,12 +95,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [hasSeenOnboarding, setHasSeenOnboarding] = useState(false);
 
-  const fetchUser = useCallback(async () => {
+  /**
+   * `sessionEpoch` is passed by login/social-login: if a logout lands while
+   * GET /users/me is in flight, the profile that comes back belongs to the
+   * ended session and must not be installed as the signed-in user.
+   */
+  const fetchUser = useCallback(async (sessionEpoch?: number) => {
     try {
       // GET /api/v1/users/me — Bearer auto-attached by the shared instance;
       // a 401 here flows through the silent-refresh interceptor before this
       // catch ever sees it. Stored once in context — screens read the cache.
       const { data } = await authApi.getMe();
+      if (sessionEpoch !== undefined && !isSessionCurrent(sessionEpoch)) return false;
       setUser(normalizeUser(data));
       return true;
     } catch {
@@ -101,10 +114,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Register the api-layer session-expired callback so token invalidation
-  // during silent refresh clears the user state immediately.
+  /**
+   * The ONE local wipe. Used by logout(), the forced 401/session-expiry path
+   * and the logout-all screen.
+   *
+   * Order matters: the epoch is bumped first (so no in-flight refresh can write
+   * its tokens back), then pending refreshes are dropped, then every persisted
+   * auth item is AWAITED away, and only then does the in-memory user/cache state
+   * go. If the caller navigates it must do so after awaiting this.
+   */
+  const clearSession = useCallback(async () => {
+    await runLogout({
+      storage: authTokenStorage,
+      cancelPending: cancelPendingSessionWork,
+      onCleared: () => {
+        // Same reset as login: a signed-out process must not keep any
+        // account's cached rows (see lib/sessionReset for the bug story).
+        resetUserSession();
+        setUser(null);
+      },
+    });
+  }, []);
+
+  /**
+   * Routine logout. The server call is a short-timeout best effort: the local
+   * session is cleared even when it fails, times out or the token is already
+   * revoked — and the UI is only left to navigate after storage is empty.
+   */
+  const logout = useCallback(async () => {
+    await runLogout({
+      storage: authTokenStorage,
+      cancelPending: cancelPendingSessionWork,
+      serverLogout: () => authApi.logout(),
+      timeoutMs: 2500,
+      onCleared: () => {
+        resetUserSession();
+        setUser(null);
+      },
+    });
+  }, []);
+
+  // Register the api-layer callbacks. A refresh that definitively fails is the
+  // SAME session-ended path as logout: tokens are already gone, and this wipes
+  // state, caches and (via the route gate) returns to Login.
   useEffect(() => {
-    setSessionExpiredHandler(() => setUser(null));
+    setSessionExpiredHandler(() => {
+      void clearSession();
+    });
     // POST /auth/refresh returns a fresh user alongside the rotated tokens —
     // keep the cached user in sync so profile data never goes stale.
     setUserRefreshedHandler((incoming) => {
@@ -112,17 +168,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(normalizeUser(incoming));
       }
     });
-  }, []);
+  }, [clearSession]);
 
   useEffect(() => {
     async function init() {
       try {
-        const [onboarding, token] = await Promise.all([
+        const [onboarding, signedIn] = await Promise.all([
           AsyncStorage.getItem(ONBOARDING_KEY),
-          getSecureItem(ACCESS_TOKEN_KEY),
+          // Restore ONLY when a real stored session exists. After a logout
+          // nothing is stored, so the app opens on the Login screen.
+          hasStoredSession(authTokenStorage),
         ]);
         setHasSeenOnboarding(onboarding === 'true');
-        if (token) await fetchUser();
+        if (signedIn) await fetchUser();
       } catch {
         // ignore
       } finally {
@@ -139,33 +197,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // account's rows. See lib/sessionReset for the full bug story.
     resetUserSession();
     const { data } = await authApi.login(email, password);
-    await setSecureItem(ACCESS_TOKEN_KEY, data.access_token);
-    await setSecureItem(REFRESH_TOKEN_KEY, data.refresh_token);
-    const ok = await fetchUser();
+    const sessionEpoch = currentSessionEpoch();
+    const stored = await writeSessionTokens(
+      sessionEpoch,
+      { accessToken: data.access_token, refreshToken: data.refresh_token },
+      authTokenStorage
+    );
+    if (!stored) {
+      throw new Error('Unable to start the session. Please try again.');
+    }
+    const ok = await fetchUser(sessionEpoch);
     if (!ok) {
-      // Tokens stored but /me failed — clean up so the app is not left in a
-      // half-authenticated state.
-      await deleteSecureItem(ACCESS_TOKEN_KEY);
-      await deleteSecureItem(REFRESH_TOKEN_KEY);
+      // Tokens stored but /me failed (or a logout landed mid-login) — clean up
+      // so the app is not left in a half-authenticated state.
+      await clearAuthStorage(authTokenStorage);
       throw new Error('Unable to load user profile after login. Please try again.');
     }
   }, [fetchUser]);
-
-  // Local-only wipe — shared by logout() and by server-initiated invalidation
-  // flows (logout-all, session expiry) where no further API call makes sense.
-  const clearSession = useCallback(async () => {
-    // Same reset as login (and the one that fixes the cross-account address
-    // edit): a signed-out process must not keep any account's cached rows.
-    resetUserSession();
-    await deleteSecureItem(ACCESS_TOKEN_KEY);
-    await deleteSecureItem(REFRESH_TOKEN_KEY);
-    setUser(null);
-  }, []);
-
-  const logout = useCallback(async () => {
-    try { await authApi.logout(); } catch { /* ignore */ }
-    await clearSession();
-  }, [clearSession]);
 
   const signup = useCallback(async (data: SignupData) => {
     await authApi.signup(data);
@@ -187,12 +235,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const socialLogin = useCallback(async (provider: 'google' | 'apple', idToken: string) => {
     resetUserSession();
     const { data } = await authApi.socialLogin(provider, idToken);
-    await setSecureItem(ACCESS_TOKEN_KEY, data.access_token);
-    await setSecureItem(REFRESH_TOKEN_KEY, data.refresh_token);
-    const ok = await fetchUser();
+    const sessionEpoch = currentSessionEpoch();
+    const stored = await writeSessionTokens(
+      sessionEpoch,
+      { accessToken: data.access_token, refreshToken: data.refresh_token },
+      authTokenStorage
+    );
+    if (!stored) {
+      throw new Error('Unable to start the session. Please try again.');
+    }
+    const ok = await fetchUser(sessionEpoch);
     if (!ok) {
-      await deleteSecureItem(ACCESS_TOKEN_KEY);
-      await deleteSecureItem(REFRESH_TOKEN_KEY);
+      await clearAuthStorage(authTokenStorage);
       throw new Error('Unable to load user profile after social login.');
     }
   }, [fetchUser]);

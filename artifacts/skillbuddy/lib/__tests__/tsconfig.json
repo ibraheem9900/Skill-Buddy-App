@@ -78,6 +78,7 @@
     "./addressOwnership.test.ts",
     "./addressFields.test.ts",
     "./sessionReset.test.ts",
+    "./sessionLogout.test.ts",
     "./coordinates.test.ts",
     "./htmlText.test.ts",
     "./servicePrice.test.ts",

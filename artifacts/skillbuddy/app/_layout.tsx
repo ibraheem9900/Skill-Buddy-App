@@ -26,9 +26,13 @@ import BidResultBanner from '@/components/BidResultBanner';
 import MoneyEventBanner from '@/components/MoneyEventBanner';
 import NavigationLoaderOverlay from '@/components/NavigationLoaderOverlay';
 import { LanguageProvider, useLanguage } from '@/context/LanguageContext';
+import { registerSessionReset } from '@/lib/sessionReset';
 
 SplashScreen.preventAutoHideAsync();
 const queryClient = new QueryClient();
+// A logout/expired session drops the query cache with every other user-scoped
+// cache, so no screen can render the previous account's data.
+registerSessionReset(() => queryClient.clear());
 
 // Route gate: directs users to onboarding, auth, or main app.
 // The initial route is (auth), so all users start in the auth stack.
@@ -64,6 +68,11 @@ function RouteGate() {
     } else if (!isAuthenticated && !hasSeenOnboarding && inTabs) {
       // Somehow on tabs without auth or onboarding → back to onboarding
       router.replace('/(auth)/onboarding');
+    } else if (!isAuthenticated && hasSeenOnboarding && inTabs) {
+      // Signed out while on a protected tab (logout, logout-all, expired
+      // session): always land on Login. Back cannot return to the tabs because
+      // this replaces the route.
+      router.replace('/(auth)/login');
     } else if (isAuthenticated && inTabs) {
       // Authenticated user on tabs → perfect, no redirect needed
     }

@@ -24,3 +24,14 @@ export function setSecureItem(key: string, value: string): Promise<void> {
 export function deleteSecureItem(key: string): Promise<void> {
   return isWeb ? AsyncStorage.removeItem(key) : SecureStore.deleteItemAsync(key);
 }
+
+/**
+ * The storage adapter `lib/sessionLogout` writes through. Same native/web
+ * behaviour as the three functions above, shaped for the pure logout module so
+ * the logout sequence itself stays testable without React Native.
+ */
+export const authTokenStorage = {
+  getItem: getSecureItem,
+  setItem: setSecureItem,
+  deleteItem: deleteSecureItem,
+};

@@ -84,6 +84,7 @@ const TEST_FILES = [
   'addressOwnership.test.js',
   'addressFields.test.js',
   'sessionReset.test.js',
+  'sessionLogout.test.js',
   'coordinates.test.js',
   'htmlText.test.js',
   'servicePrice.test.js',

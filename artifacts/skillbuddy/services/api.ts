@@ -1,5 +1,12 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
-import { deleteSecureItem, getSecureItem, setSecureItem } from '@/lib/secureStorage';
+import { authTokenStorage, deleteSecureItem, getSecureItem } from '@/lib/secureStorage';
+import {
+  ACCESS_TOKEN_KEY,
+  REFRESH_TOKEN_KEY,
+  currentSessionEpoch,
+  isSessionCurrent,
+  writeSessionTokens,
+} from '@/lib/sessionLogout';
 import { buildListJobsQuery } from '@/lib/jobList';
 import { buildMyBidsQuery } from '@/lib/myBids';
 import { recordServerDate } from '@/lib/serverClock';
@@ -33,8 +40,10 @@ import type { ProviderProfile, ProviderSkill, ProviderSkillCreatePayload, Provid
 export const BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL || 'https://api.skillbuddy.zeyshan.com';
 
-export const ACCESS_TOKEN_KEY = 'sb_access_token';
-export const REFRESH_TOKEN_KEY = 'sb_refresh_token';
+// Token keys live in lib/sessionLogout — the epoch-guarded writer stores through
+// the same keys. Re-exported here because the rest of the app imports them from
+// '@/services/api'.
+export { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY };
 
 export const api = axios.create({
   baseURL: BASE_URL,
@@ -75,10 +84,16 @@ let refreshInFlight: Promise<string> | null = null;
 export function refreshAccessToken(): Promise<string> {
   if (refreshInFlight) return refreshInFlight;
 
+  // The session this refresh belongs to. A logout bumps the epoch synchronously,
+  // so a refresh that lands afterwards can never write its rotated tokens back
+  // into storage (the bug that re-signed the user in on the next cold start).
+  const sessionEpoch = currentSessionEpoch();
+
   const run = (async (): Promise<string> => {
     try {
       const refreshToken = await getSecureItem(REFRESH_TOKEN_KEY);
       if (!refreshToken) throw new Error('No refresh token');
+      if (!isSessionCurrent(sessionEpoch)) throw new Error('Session ended');
 
       // POST /api/v1/auth/refresh — refresh_token in the JSON body is the
       // credential (no Authorization header). Uses bare axios so this call
@@ -89,15 +104,25 @@ export function refreshAccessToken(): Promise<string> {
         refresh_token: refreshToken,
       });
 
-      await setSecureItem(ACCESS_TOKEN_KEY, data.access_token);
-      await setSecureItem(REFRESH_TOKEN_KEY, data.refresh_token);
+      // Epoch-guarded write: discarded (and cleaned up) if a logout happened
+      // while the request was in flight.
+      const stored = await writeSessionTokens(
+        sessionEpoch,
+        { accessToken: data.access_token, refreshToken: data.refresh_token },
+        authTokenStorage
+      );
+      if (!stored) throw new Error('Session ended during refresh');
 
-      if (data.user) onUserRefreshed?.(data.user);
+      if (data.user && isSessionCurrent(sessionEpoch)) onUserRefreshed?.(data.user);
       return data.access_token as string;
     } catch (refreshErr) {
-      await deleteSecureItem(ACCESS_TOKEN_KEY);
-      await deleteSecureItem(REFRESH_TOKEN_KEY);
-      onSessionExpired?.();
+      // Only the CURRENT session may be wiped and force a logout. A refresh
+      // abandoned because the user logged out must never touch the new state.
+      if (isSessionCurrent(sessionEpoch)) {
+        await deleteSecureItem(ACCESS_TOKEN_KEY);
+        await deleteSecureItem(REFRESH_TOKEN_KEY);
+        onSessionExpired?.();
+      }
       throw refreshErr;
     } finally {
       refreshInFlight = null;
@@ -106,6 +131,25 @@ export function refreshAccessToken(): Promise<string> {
 
   refreshInFlight = run;
   return run;
+}
+
+/**
+ * Drop every in-flight refresh and queued 401 retry. Called by the logout
+ * sequence BEFORE the local wipe: a refresh that still resolves carries a stale
+ * epoch, so its tokens are discarded and nothing is retried with them.
+ */
+export function cancelPendingSessionWork(): void {
+  const queued = failedQueue;
+  failedQueue = [];
+  refreshInFlight = null;
+  isRefreshing = false;
+  for (const waiter of queued) {
+    try {
+      waiter.reject(new Error('Session ended'));
+    } catch {
+      // The waiter already settled; nothing to do.
+    }
+  }
 }
 
 // Response: handle 401 with silent token refresh
