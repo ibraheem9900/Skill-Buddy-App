@@ -1,23 +1,30 @@
-import React, { useState, useCallback } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
+  Animated,
+  Easing,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
-  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Feather, Ionicons } from '@expo/vector-icons';
-import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
+import { Feather } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import LogoImage from '@/components/LogoImage';
+import PressableScale from '@/components/PressableScale';
+import SafeScreen, { useSafeAreaSpacing } from '@/components/SafeScreen';
+import { AppleMark, GoogleMark } from '@/components/BrandMarks';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
+import useReduceMotion from '@/components/tabBar/useReduceMotion';
 
 interface FieldErrors {
   email?: string;
@@ -44,12 +51,21 @@ function validatePassword(pw: string): string | undefined {
   return undefined;
 }
 
+/** Android needs an explicit blur method for expo-blur to actually blur. */
+const ANDROID_BLUR = { experimentalBlurMethod: 'dimezisBlurView' } as any;
+
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
+  const spacing = useSafeAreaSpacing();
   const router = useRouter();
   const { colors: c, theme } = useTheme();
   const { t } = useLanguage();
   const { login } = useAuth();
+  const reduceMotion = useReduceMotion();
+  const isDark = theme === 'dark';
+  const canGoBack = typeof router.canGoBack === 'function' ? router.canGoBack() : false;
+
+  const passwordRef = useRef<TextInput>(null);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -58,6 +74,28 @@ export default function LoginScreen() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [focusedField, setFocusedField] = useState<string | null>(null);
+
+  // Gentle header/card entrance (≤350 ms), native driver.
+  const enter = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
+  useEffect(() => {
+    if (reduceMotion) {
+      enter.setValue(1);
+      return;
+    }
+    Animated.timing(enter, {
+      toValue: 1,
+      duration: 320,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [enter, reduceMotion]);
+
+  const enterStyle = {
+    opacity: enter,
+    transform: [
+      { translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) },
+    ],
+  };
 
   const validateField = useCallback((field: keyof FieldErrors, value: string) => {
     setErrors((prev) => {
@@ -71,6 +109,7 @@ export default function LoginScreen() {
   const markTouched = (field: string) => setTouched((p) => ({ ...p, [field]: true }));
 
   const handleLogin = async () => {
+    if (loading) return;
     const emailErr = validateEmail(email);
     const pwErr = validatePassword(password);
     setErrors({ email: emailErr, password: pwErr });
@@ -120,188 +159,461 @@ export default function LoginScreen() {
     );
   };
 
+  // Glass tokens, resolved per theme so contrast survives dark mode.
+  const glass = {
+    cardFill: isDark ? 'rgba(18, 26, 24, 0.55)' : 'rgba(255, 255, 255, 0.55)',
+    border: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.85)',
+    highlight: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.95)',
+    field: isDark ? 'rgba(255, 255, 255, 0.07)' : 'rgba(255, 255, 255, 0.68)',
+    fieldBorder: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(43, 121, 92, 0.16)',
+    social: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.8)',
+  };
+
   const fieldBorder = (field: string, hasError?: boolean) =>
-    hasError ? c.destructive : focusedField === field ? c.primary : c.border;
+    hasError ? c.destructive : focusedField === field ? c.primary : glass.fieldBorder;
+
+  const blurTint = isDark ? 'dark' : 'light';
 
   return (
-    <View style={[styles.screen, { backgroundColor: c.background }]}>
+    <SafeScreen>
+      <LinearGradient
+        colors={isDark ? ['#05090A', '#0A0D0D', '#0C1713'] : ['#EAF7F0', '#F8F8F8', '#DFF1E8']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+
+      {/* Blurred colour blobs behind the glass so the translucency is visible. */}
+      <View pointerEvents="none" style={styles.blobLayer}>
+        <View
+          style={[
+            styles.blob,
+            {
+              width: 220,
+              height: 220,
+              top: -60,
+              right: -40,
+              backgroundColor: isDark ? 'rgba(43,121,92,0.28)' : 'rgba(43,121,92,0.22)',
+            },
+          ]}
+        />
+        <View
+          style={[
+            styles.blob,
+            {
+              width: 180,
+              height: 180,
+              top: 210,
+              left: -80,
+              backgroundColor: isDark ? 'rgba(77,191,173,0.18)' : 'rgba(77,191,173,0.24)',
+            },
+          ]}
+        />
+        <View
+          style={[
+            styles.blob,
+            {
+              width: 240,
+              height: 240,
+              bottom: 40,
+              right: -90,
+              backgroundColor: isDark ? 'rgba(224,249,237,0.06)' : 'rgba(224,249,237,0.9)',
+            },
+          ]}
+        />
+      </View>
+
       <KeyboardAwareScrollViewCompat
-        contentContainerStyle={[styles.container, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24 }]}
+        contentContainerStyle={[
+          styles.container,
+          { paddingTop: spacing.top, paddingBottom: spacing.bottom },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        bottomOffset={60}
+        bottomOffset={24}
         style={{ flex: 1 }}
       >
-        {/* Back to choice screen */}
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.replace('/(auth)/choice' as any)}>
-          <Feather name="arrow-left" size={22} color={c.text} />
-        </TouchableOpacity>
-
-        {/* Standalone logo — no background box */}
-        <Animated.View entering={FadeInDown.delay(0).duration(350)} style={styles.logoWrap}>
-          <LogoImage variant={theme === 'dark' ? 'light' : 'green'} height={40} animateOnMount={false} />
-        </Animated.View>
-
-        {/* Title + subtitle — matching web copy */}
-        <Animated.View entering={FadeInDown.delay(100).duration(350)} style={styles.titleWrap}>
-          <Text style={[styles.title, { color: c.text }]}>{t('onb_login_title_web')}</Text>
-          <Text style={[styles.subtitle, { color: c.mutedForeground }]}>{t('onb_login_subtitle_web')}</Text>
-        </Animated.View>
-
-        {/* Form fields */}
-        <Animated.View entering={FadeInDown.delay(180).duration(350)}>
-          {/* Email */}
-          <View style={styles.fieldWrap}>
-            <Text style={[styles.label, { color: c.text }]}>{t('onb_login_email')}</Text>
-            <View style={[styles.inputRow, { backgroundColor: c.input, borderColor: fieldBorder('email', touched.email && !!errors.email), borderWidth: focusedField === 'email' ? 1.5 : 1 }]}>
-              <Feather name="mail" size={18} color={focusedField === 'email' ? c.primary : c.mutedForeground} style={styles.inputIcon} />
-              <TextInput
-                style={[styles.input, { color: c.text }]}
-                placeholder="you@email.com"
-                placeholderTextColor={c.mutedForeground}
-                value={email}
-                onChangeText={setEmail}
-                onFocus={() => setFocusedField('email')}
-                onBlur={() => { setFocusedField(null); markTouched('email'); validateField('email', email); }}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </View>
-            {fieldError('email')}
-          </View>
-
-          {/* Password */}
-          <View style={styles.fieldWrap}>
-            <View style={styles.passwordHeader}>
-              <Text style={[styles.label, { color: c.text }]}>{t('onb_login_password')}</Text>
-              <TouchableOpacity onPress={() => router.push('/(auth)/forgot-password')}>
-                <Text style={[styles.forgotText, { color: c.primary }]}>{t('onb_login_forgot')}</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={[styles.inputRow, { backgroundColor: c.input, borderColor: fieldBorder('password', touched.password && !!errors.password), borderWidth: focusedField === 'password' ? 1.5 : 1 }]}>
-              <Feather name="lock" size={18} color={focusedField === 'password' ? c.primary : c.mutedForeground} style={styles.inputIcon} />
-              <TextInput
-                style={[styles.input, { color: c.text }]}
-                placeholder="••••••••••••"
-                placeholderTextColor={c.mutedForeground}
-                value={password}
-                onChangeText={setPassword}
-                onFocus={() => setFocusedField('password')}
-                onBlur={() => { setFocusedField(null); markTouched('password'); validateField('password', password); }}
-                secureTextEntry={!showPassword}
-              />
-              <Pressable hitSlop={8} onPress={() => setShowPassword(!showPassword)}>
-                <Feather name={showPassword ? 'eye' : 'eye-off'} size={18} color={c.mutedForeground} />
-              </Pressable>
-            </View>
-            {fieldError('password')}
-          </View>
-
-          {/* Primary action button */}
-          <TouchableOpacity
-            style={[styles.primaryBtn, { backgroundColor: loading ? c.primaryDark : c.primary }]}
-            onPress={handleLogin}
-            disabled={loading}
-            activeOpacity={0.85}
+        {canGoBack ? (
+          <PressableScale
+            onPress={() => router.back()}
+            style={[
+              styles.backBtn,
+              {
+                backgroundColor: glass.social,
+                borderColor: glass.border,
+                shadowColor: c.shadowMd,
+              },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={t('login_a11y_back')}
           >
-            {loading ? (
-              <ActivityIndicator color={c.primaryForeground} size="small" />
-            ) : (
-              <Text style={[styles.primaryBtnText, { color: c.primaryForeground }]}>{t('onb_login_signin')}</Text>
-            )}
-          </TouchableOpacity>
+            <Feather name="arrow-left" size={20} color={c.text} />
+          </PressableScale>
+        ) : null}
+
+        {/* Header: text left (shrinks/wraps), logo right (fixed). */}
+        <Animated.View style={[styles.headerRow, enterStyle]}>
+          <View style={styles.headerText}>
+            <Text
+              style={[styles.title, { color: c.text }]}
+              maxFontSizeMultiplier={1.3}
+              accessibilityRole="header"
+            >
+              {t('onb_login_title_web')}
+            </Text>
+            <Text
+              style={[styles.subtitle, { color: c.mutedStrong }]}
+              numberOfLines={2}
+              maxFontSizeMultiplier={1.2}
+            >
+              {t('onb_login_subtitle_web')}
+            </Text>
+          </View>
+          <View
+            style={styles.logoBox}
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+          >
+            <LogoImage variant={isDark ? 'light' : 'green'} height={34} animateOnMount={false} />
+          </View>
+        </Animated.View>
+
+        {/* One glass card: email, password + forgot, sign in. */}
+        <Animated.View style={[styles.cardShadow, enterStyle, { shadowColor: c.shadowMd }]}>
+          <BlurView
+            intensity={Platform.OS === 'android' ? 55 : 40}
+            tint={blurTint}
+            style={[styles.card, { borderColor: glass.border }]}
+            {...ANDROID_BLUR}
+          >
+            <View
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, { backgroundColor: glass.cardFill }]}
+            />
+            <View
+              pointerEvents="none"
+              style={[styles.topHighlight, { backgroundColor: glass.highlight }]}
+            />
+            <View style={styles.cardContent}>
+              {/* Email */}
+              <View style={styles.fieldWrap}>
+                <Text style={[styles.label, { color: c.text }]}>{t('onb_login_email')}</Text>
+                <View
+                  style={[
+                    styles.inputRow,
+                    {
+                      backgroundColor: glass.field,
+                      borderColor: fieldBorder('email', touched.email && !!errors.email),
+                    },
+                  ]}
+                >
+                  <Feather
+                    name="mail"
+                    size={18}
+                    color={focusedField === 'email' ? c.primary : c.mutedForeground}
+                    style={styles.inputIcon}
+                  />
+                  <TextInput
+                    style={[styles.input, { color: c.text }]}
+                    placeholder="you@email.com"
+                    placeholderTextColor={c.mutedForeground}
+                    value={email}
+                    onChangeText={setEmail}
+                    onFocus={() => setFocusedField('email')}
+                    onBlur={() => {
+                      setFocusedField(null);
+                      markTouched('email');
+                      validateField('email', email);
+                    }}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    autoComplete="email"
+                    textContentType="emailAddress"
+                    returnKeyType="next"
+                    onSubmitEditing={() => passwordRef.current?.focus()}
+                    accessibilityLabel={t('onb_login_email')}
+                  />
+                </View>
+                {fieldError('email')}
+              </View>
+
+              {/* Password */}
+              <View style={styles.fieldWrap}>
+                <View style={styles.passwordHeader}>
+                  <Text style={[styles.label, { color: c.text }]}>{t('onb_login_password')}</Text>
+                  <PressableScale
+                    onPress={() => router.push('/(auth)/forgot-password')}
+                    hitSlop={8}
+                    accessibilityRole="link"
+                    accessibilityLabel={t('onb_login_forgot')}
+                  >
+                    <Text style={[styles.forgotText, { color: c.primary }]}>
+                      {t('onb_login_forgot')}
+                    </Text>
+                  </PressableScale>
+                </View>
+                <View
+                  style={[
+                    styles.inputRow,
+                    {
+                      backgroundColor: glass.field,
+                      borderColor: fieldBorder('password', touched.password && !!errors.password),
+                    },
+                  ]}
+                >
+                  <Feather
+                    name="lock"
+                    size={18}
+                    color={focusedField === 'password' ? c.primary : c.mutedForeground}
+                    style={styles.inputIcon}
+                  />
+                  <TextInput
+                    ref={passwordRef}
+                    style={[styles.input, { color: c.text }]}
+                    placeholder="••••••••••••"
+                    placeholderTextColor={c.mutedForeground}
+                    value={password}
+                    onChangeText={setPassword}
+                    onFocus={() => setFocusedField('password')}
+                    onBlur={() => {
+                      setFocusedField(null);
+                      markTouched('password');
+                      validateField('password', password);
+                    }}
+                    secureTextEntry={!showPassword}
+                    autoComplete="current-password"
+                    textContentType="password"
+                    returnKeyType="done"
+                    onSubmitEditing={() => {
+                      void handleLogin();
+                    }}
+                    accessibilityLabel={t('onb_login_password')}
+                  />
+                  <Pressable
+                    hitSlop={10}
+                    style={styles.eyeBtn}
+                    onPress={() => setShowPassword((v) => !v)}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      showPassword
+                        ? t('login_a11y_hide_password')
+                        : t('login_a11y_show_password')
+                    }
+                  >
+                    <Feather
+                      name={showPassword ? 'eye' : 'eye-off'}
+                      size={18}
+                      color={c.mutedForeground}
+                    />
+                  </Pressable>
+                </View>
+                {fieldError('password')}
+              </View>
+
+              <PressableScale
+                style={[
+                  styles.primaryBtn,
+                  { backgroundColor: loading ? c.primaryDark : c.primary },
+                ]}
+                onPress={handleLogin}
+                disabled={loading}
+                accessibilityRole="button"
+                accessibilityLabel={t('onb_login_signin')}
+                accessibilityState={{ disabled: loading, busy: loading }}
+              >
+                {loading ? (
+                  <ActivityIndicator color={c.primaryForeground} size="small" />
+                ) : (
+                  <Text style={[styles.primaryBtnText, { color: c.primaryForeground }]}>
+                    {t('onb_login_signin')}
+                  </Text>
+                )}
+              </PressableScale>
+            </View>
+          </BlurView>
         </Animated.View>
 
         {/* Divider */}
-        <Animated.View entering={FadeInDown.delay(240).duration(300)} style={styles.divider}>
+        <Animated.View style={[styles.divider, enterStyle]}>
           <View style={[styles.divLine, { backgroundColor: c.border }]} />
           <Text style={[styles.divText, { color: c.mutedForeground }]}>{t('onb_choice_or')}</Text>
           <View style={[styles.divLine, { backgroundColor: c.border }]} />
         </Animated.View>
 
-        {/* Full-width social buttons */}
-        <Animated.View entering={FadeInDown.delay(280).duration(350)} style={styles.socialCol}>
-          <TouchableOpacity
-            style={[styles.socialBtn, { backgroundColor: c.card, borderColor: c.border }]}
+        {/* Social buttons — glass surface, real brand marks. */}
+        <Animated.View style={[styles.socialCol, enterStyle]}>
+          <PressableScale
             onPress={handleGoogleSignIn}
             disabled={loading}
-            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={t('onb_continue_google')}
+            accessibilityState={{ disabled: loading }}
           >
-            {/* Google G mark */}
-            <View style={styles.socialIconWrap}>
-              <Ionicons name="logo-google" size={20} color="#4285F4" />
+            <View
+              style={[
+                styles.socialBtn,
+                { backgroundColor: glass.social, borderColor: glass.border, shadowColor: c.shadow },
+              ]}
+            >
+              <View style={styles.socialIconWrap}>
+                <GoogleMark size={20} />
+              </View>
+              <Text style={[styles.socialBtnText, { color: c.text }]}>
+                {t('onb_continue_google')}
+              </Text>
             </View>
-            <Text style={[styles.socialBtnText, { color: c.text }]}>{t('onb_continue_google')}</Text>
-          </TouchableOpacity>
+          </PressableScale>
 
-          <TouchableOpacity
-            style={[styles.socialBtn, { backgroundColor: c.card, borderColor: c.border }]}
+          <PressableScale
             onPress={handleAppleSignIn}
             disabled={loading}
-            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={t('onb_continue_apple')}
+            accessibilityState={{ disabled: loading }}
           >
-            <View style={styles.socialIconWrap}>
-              <Ionicons name="logo-apple" size={22} color={c.text} />
+            <View
+              style={[
+                styles.socialBtn,
+                { backgroundColor: glass.social, borderColor: glass.border, shadowColor: c.shadow },
+              ]}
+            >
+              <View style={styles.socialIconWrap}>
+                <AppleMark size={22} color={isDark ? '#FFFFFF' : '#000000'} />
+              </View>
+              <Text style={[styles.socialBtnText, { color: c.text }]}>
+                {t('onb_continue_apple')}
+              </Text>
             </View>
-            <Text style={[styles.socialBtnText, { color: c.text }]}>{t('onb_continue_apple')}</Text>
-          </TouchableOpacity>
+          </PressableScale>
         </Animated.View>
 
-        {/* Switch to signup */}
-        <Animated.View entering={FadeInDown.delay(320).duration(300)} style={styles.switchRow}>
-          <Text style={[styles.switchText, { color: c.mutedForeground }]}>{t('onb_login_no_account')}</Text>
-          <TouchableOpacity onPress={() => router.replace('/(auth)/signup' as any)} hitSlop={6}>
-            <Text style={[styles.switchLink, { color: c.primary }]}>{t('onb_login_signup_link')}</Text>
-          </TouchableOpacity>
+        {/* Footer */}
+        <Animated.View style={[styles.switchRow, enterStyle]}>
+          <Text style={[styles.switchText, { color: c.mutedStrong }]}>
+            {t('onb_login_no_account')}
+          </Text>
+          <PressableScale
+            onPress={() => router.replace('/(auth)/signup' as any)}
+            hitSlop={8}
+            accessibilityRole="link"
+            accessibilityLabel={t('onb_login_signup_link')}
+          >
+            <Text style={[styles.switchLink, { color: c.primary }]}>
+              {t('onb_login_signup_link')}
+            </Text>
+          </PressableScale>
         </Animated.View>
       </KeyboardAwareScrollViewCompat>
-    </View>
+    </SafeScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  container: { flexGrow: 1, paddingHorizontal: 28 },
-  backBtn: { marginBottom: 8, alignSelf: 'flex-start' },
-  logoWrap: { alignItems: 'center', marginTop: 8, marginBottom: 24 },
-  titleWrap: { alignItems: 'center', marginBottom: 28 },
-  title: { fontFamily: 'Manrope_700Bold', fontSize: 26, marginBottom: 8, textAlign: 'center' },
-  subtitle: { fontFamily: 'Manrope_400Regular', fontSize: 14, textAlign: 'center', lineHeight: 20, paddingHorizontal: 8 },
+  container: { flexGrow: 1, paddingHorizontal: 22 },
+  blobLayer: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
+  blob: { position: 'absolute', borderRadius: 999 },
+
+  backBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    marginBottom: 12,
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+    marginBottom: 22,
+  },
+  headerText: { flex: 1, flexShrink: 1, paddingRight: 12 },
+  title: { fontFamily: 'Manrope_700Bold', fontSize: 23, lineHeight: 29, marginBottom: 6 },
+  subtitle: { fontFamily: 'Manrope_400Regular', fontSize: 13, lineHeight: 18 },
+  logoBox: { width: 84, alignItems: 'flex-end' },
+
+  cardShadow: {
+    borderRadius: 28,
+    shadowOpacity: 0.16,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 8,
+  },
+  card: { borderRadius: 28, borderWidth: 1, overflow: 'hidden' },
+  topHighlight: { position: 'absolute', top: 0, left: 24, right: 24, height: 1 },
+  cardContent: { padding: 18 },
+
   fieldWrap: { marginBottom: 16 },
-  passwordHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 7 },
+  passwordHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 7,
+  },
   label: { fontFamily: 'Manrope_500Medium', fontSize: 13 },
   forgotText: { fontFamily: 'Manrope_500Medium', fontSize: 13 },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: 14,
     paddingHorizontal: 14,
-    paddingVertical: 14,
+    minHeight: 52,
     borderWidth: 1,
   },
   inputIcon: { marginRight: 10 },
-  input: { flex: 1, fontFamily: 'Manrope_400Regular', fontSize: 14, padding: 0 },
+  input: { flex: 1, fontFamily: 'Manrope_400Regular', fontSize: 15, paddingVertical: 12, padding: 0 },
+  eyeBtn: { padding: 2, marginLeft: 6 },
   errorRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 5 },
   errorText: { fontFamily: 'Manrope_500Medium', fontSize: 12 },
-  primaryBtn: { borderRadius: 28, paddingVertical: 16, alignItems: 'center', minHeight: 52, justifyContent: 'center' },
+
+  primaryBtn: {
+    borderRadius: 26,
+    minHeight: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
   primaryBtnText: { fontFamily: 'Manrope_600SemiBold', fontSize: 16 },
-  divider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 24, marginBottom: 20 },
+
+  divider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 22, marginBottom: 16 },
   divLine: { flex: 1, height: 1 },
   divText: { fontFamily: 'Manrope_400Regular', fontSize: 12 },
-  socialCol: { gap: 12, marginBottom: 28 },
+
+  socialCol: { gap: 12, marginBottom: 24 },
   socialBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    borderRadius: 28,
+    borderRadius: 26,
+    minHeight: 52,
     paddingVertical: 14,
+    paddingHorizontal: 16,
     borderWidth: 1,
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
   socialIconWrap: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   socialBtnText: { fontFamily: 'Manrope_500Medium', fontSize: 15 },
-  switchRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' },
+
+  switchRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    marginTop: 'auto',
+    paddingTop: 8,
+  },
   switchText: { fontFamily: 'Manrope_400Regular', fontSize: 14 },
   switchLink: { fontFamily: 'Manrope_600SemiBold', fontSize: 14 },
 });
