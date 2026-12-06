@@ -512,7 +512,7 @@ export default function LoginScreen() {
 
 const styles = StyleSheet.create({
   container: { flexGrow: 1, paddingHorizontal: 22 },
-  blobLayer: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
+  blobLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' },
   blob: { position: 'absolute', borderRadius: 999 },
 
   backBtn: {
