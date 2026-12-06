@@ -2,7 +2,6 @@ import React, { useEffect } from 'react';
 import {
   Animated,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -10,6 +9,8 @@ import {
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context/ThemeContext';
+import PressableScale from '@/components/PressableScale';
+import { ANDROID_BLUR } from '@/components/ui';
 import {
   HomeTabIcon,
   ServicesTabIcon,
@@ -26,6 +27,7 @@ import {
   iconScaleRange,
   pillLeftRange,
 } from '@/lib/tabPager';
+import { tabBarPaddingBottom } from '@/lib/uiLayout';
 import useReduceMotion from '@/components/tabBar/useReduceMotion';
 
 const ICONS: Record<string, React.ComponentType<TabIconProps>> = {
@@ -78,6 +80,8 @@ export default function TabPagerBar({
 }: TabPagerBarProps) {
   const { colors: c, theme } = useTheme();
   const insets = useSafeAreaInsets();
+  const glassFill =
+    theme === 'dark' ? 'rgba(22, 32, 30, 0.72)' : 'rgba(255, 255, 255, 0.72)';
   const reduceMotion = useReduceMotion();
 
   const isIOS = Platform.OS === 'ios';
@@ -103,20 +107,24 @@ export default function TabPagerBar({
         {
           height: isWeb ? 84 : TAB_BAR_HEIGHT + insets.bottom,
           paddingTop: isWeb ? 6 : 8,
-          paddingBottom: isWeb ? 34 : (insets.bottom > 0 ? insets.bottom : 0) + 6,
-          backgroundColor: isIOS ? 'transparent' : c.tabBarBg,
-          borderTopColor: c.border,
-          borderTopWidth: isWeb ? 1 : 0.5,
+          paddingBottom: isWeb ? 34 : tabBarPaddingBottom(insets.bottom) + 2,
+          borderTopColor: theme === 'dark' ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.85)',
+          borderTopWidth: 1,
         },
       ]}
     >
-      {isIOS ? (
-        <BlurView
-          intensity={90}
-          tint={isDark ? 'dark' : 'light'}
-          style={StyleSheet.absoluteFill}
-        />
-      ) : null}
+      {/* Real blur on both platforms, with a translucent fill so the bar keeps
+          text contrast over busy content. */}
+      <BlurView
+        intensity={isIOS ? 90 : 65}
+        tint={isDark ? 'dark' : 'light'}
+        style={StyleSheet.absoluteFill}
+        {...(Platform.OS === 'android' ? ANDROID_BLUR : {})}
+      />
+      <View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { backgroundColor: glassFill }]}
+      />
 
       <View style={styles.row}>
         {/* The single active pill — it slides with the swipe, never fades. */}
@@ -146,14 +154,14 @@ export default function TabPagerBar({
             : position.interpolate(iconLiftRange(index));
 
           return (
-            <Pressable
+            <PressableScale
               key={route.key}
               accessibilityRole="tab"
               accessibilityState={{ selected }}
               accessibilityLabel={title}
               testID={`tab-${route.name}`}
               onPress={() => jumpTo(route.key)}
-              style={styles.item}
+              containerStyle={styles.item}
             >
               <Animated.View
                 style={[
@@ -202,7 +210,7 @@ export default function TabPagerBar({
                   {title}
                 </Animated.Text>
               </View>
-            </Pressable>
+            </PressableScale>
           );
         })}
       </View>
@@ -213,6 +221,8 @@ export default function TabPagerBar({
 const styles = StyleSheet.create({
   bar: {
     overflow: 'hidden',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
   },
   row: {
     flexDirection: 'row',
@@ -229,6 +239,8 @@ const styles = StyleSheet.create({
   item: {
     flex: 1,
     alignItems: 'center',
+    minHeight: 44,
+    justifyContent: 'center',
   },
   iconBox: {
     width: 44,

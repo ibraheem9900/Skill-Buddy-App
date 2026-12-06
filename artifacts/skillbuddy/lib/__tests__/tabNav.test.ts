@@ -107,7 +107,7 @@ eq(
   bar.includes('height: isWeb ? 84 : TAB_BAR_HEIGHT + insets.bottom'),
   true
 );
-eq('the bar pads by the inset', bar.includes('paddingBottom: isWeb ? 34 : (insets.bottom > 0 ? insets.bottom : 0) + 6'), true);
+eq('the bar pads by the inset (never below 8 px)', bar.includes('paddingBottom: isWeb ? 34 : tabBarPaddingBottom(insets.bottom) + 2'), true);
 eq('one continuous position drives the pill', bar.includes('position.interpolate(pillLeftRange('), true);
 eq('each icon cross-fades outline to filled', bar.includes('position.interpolate(iconFillRange('), true);
 eq('each label cross-fades its colour', bar.includes('opacity: fill'), true);

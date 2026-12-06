@@ -7,10 +7,10 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TouchableOpacity,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { BlurView } from 'expo-blur';
 import Animated, {
   Easing,
   runOnJS,
@@ -22,6 +22,8 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
+import PressableScale from '@/components/PressableScale';
+import { useGlass } from '@/components/ui';
 import { POPUP_FADE_IN_MS, POPUP_FADE_OUT_MS } from '@/lib/motion';
 
 const POPUP_EASING_IN = Easing.out(Easing.quad);
@@ -70,6 +72,7 @@ export default function BottomSheet({
   height,
 }: Props) {
   const { colors: c } = useTheme();
+  const g = useGlass();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
 
@@ -178,27 +181,39 @@ export default function BottomSheet({
               {
                 height: sheetHeight,
                 paddingBottom: Math.max(insets.bottom, 16),
-                backgroundColor: c.surface,
-                borderColor: c.border,
+                backgroundColor: 'transparent',
+                borderColor: g.border,
                 shadowColor: c.shadowMd,
               },
               sheetStyle,
             ]}
           >
+            {/* Real blur behind the sheet, with a translucent fill so text
+                contrast holds over whatever is on the screen below. */}
+            <BlurView
+              intensity={g.blurIntensity}
+              tint={g.blurTint}
+              style={StyleSheet.absoluteFill}
+              {...g.androidBlur}
+            />
+            <View
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, { backgroundColor: g.elevatedFill }]}
+            />
             <View {...panResponder.panHandlers} style={styles.dragArea}>
               <View style={[styles.handle, { backgroundColor: c.border }]} />
               <View style={[styles.head, { borderBottomColor: c.border }]}>
                 <Text style={[styles.title, { color: c.text }]} numberOfLines={1}>
                   {title}
                 </Text>
-                <TouchableOpacity
+                <PressableScale
                   onPress={onClose}
-                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                  containerStyle={styles.closeHit}
                   accessibilityRole="button"
                   accessibilityLabel={title}
                 >
                   <Feather name="x" size={20} color={c.mutedForeground} />
-                </TouchableOpacity>
+                </PressableScale>
               </View>
             </View>
 
@@ -217,8 +232,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   keyboardWrap: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     borderWidth: 1,
     overflow: 'hidden',
     elevation: 18,
@@ -238,4 +253,5 @@ const styles = StyleSheet.create({
   },
   title: { fontFamily: 'Manrope_700Bold', fontSize: 16, flex: 1, marginRight: 12 },
   body: { flex: 1 },
+  closeHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: -10 },
 });

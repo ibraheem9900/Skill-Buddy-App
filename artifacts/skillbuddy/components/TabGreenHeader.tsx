@@ -12,12 +12,15 @@
  * not supported — the header's job is to look identical wherever it is used.
  */
 import React, { useCallback, useState, type ReactNode, type RefObject } from 'react';
-import { Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
+import PressableScale from '@/components/PressableScale';
+import { useGlass } from '@/components/ui';
 
 export interface HeaderSearchProps {
   value: string;
@@ -55,7 +58,8 @@ export default function TabGreenHeader({
   filter,
 }: Props) {
   const insets = useSafeAreaInsets();
-  const { colors: c } = useTheme();
+  const { colors: c, theme } = useTheme();
+  const g = useGlass();
 
   const [focused, setFocused] = useState(false);
   useFocusEffect(
@@ -70,12 +74,25 @@ export default function TabGreenHeader({
   return (
     <>
       {focused ? <StatusBar style="light" /> : null}
-      <View
-        style={[
-          styles.header,
-          { backgroundColor: c.headerBg, paddingTop: insets.top + 10 },
-        ]}
-      >
+      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
+        {/* Blurred brand-green glass so the header reads as one surface with
+            the rest of the app. */}
+        <BlurView
+          intensity={70}
+          tint={g.blurTint}
+          style={StyleSheet.absoluteFill}
+          {...g.androidBlur}
+        />
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor:
+                theme === 'dark' ? 'rgba(12, 17, 17, 0.82)' : 'rgba(43, 121, 92, 0.86)',
+            },
+          ]}
+        />
         {titleRow ? (
           <View style={styles.titleRow}>
             <View style={{ flex: 1 }}>
@@ -111,7 +128,7 @@ export default function TabGreenHeader({
                 autoCapitalize="none"
               />
               {search.value.length > 0 ? (
-                <TouchableOpacity
+                <PressableScale
                   onPress={() => (search.onClear ?? (() => search.onChange('')))()}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   accessibilityRole="button"
@@ -119,14 +136,13 @@ export default function TabGreenHeader({
                   <View style={styles.clearBtn}>
                     <Feather name="x" size={12} color="#9E9E9E" />
                   </View>
-                </TouchableOpacity>
+                </PressableScale>
               ) : null}
             </View>
             {filter ? (
-              <TouchableOpacity
+              <PressableScale
                 style={styles.filterBtn}
                 onPress={filter.onPress}
-                activeOpacity={0.8}
                 accessibilityRole="button"
                 accessibilityLabel={filter.label}
               >
@@ -143,7 +159,7 @@ export default function TabGreenHeader({
                     <Text style={styles.filterBadgeText}>{filter.count}</Text>
                   </View>
                 ) : null}
-              </TouchableOpacity>
+              </PressableScale>
             ) : null}
           </View>
         ) : null}
@@ -159,6 +175,7 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 22,
     borderBottomRightRadius: 22,
     gap: 10,
+    overflow: 'hidden',
   },
   titleRow: {
     flexDirection: 'row',
