@@ -1,36 +1,31 @@
 import React, { useState } from 'react';
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
 import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
-import { authApi } from '@/services/api';
 import LogoImage from '@/components/LogoImage';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
+import PressableScale from '@/components/PressableScale';
+import SafeScreen, { useSafeAreaSpacing } from '@/components/SafeScreen';
+import { GlassCard, GlassInput, IconButton, PrimaryButton, useGlass } from '@/components/ui';
+import { authApi } from '@/services/api';
 
 // Same email-format rule as the Signup screen — catches bad input before the
 // API call so a 422 from the backend is a rare edge case, not the norm.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function ForgotPasswordScreen() {
-  const insets = useSafeAreaInsets();
+  const spacing = useSafeAreaSpacing();
   const router = useRouter();
   const { colors: c } = useTheme();
   const { t } = useLanguage();
+  const g = useGlass();
 
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
-  const [focusedField, setFocusedField] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -79,14 +74,12 @@ export default function ForgotPasswordScreen() {
     }
   };
 
-  const inputBorder = emailError ? c.destructive : focusedField ? c.primary : c.border;
-
   return (
-    <View style={[styles.screen, { backgroundColor: c.background }]}>
+    <SafeScreen>
       <KeyboardAwareScrollViewCompat
         contentContainerStyle={[
           styles.container,
-          { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24 },
+          { paddingTop: spacing.top, paddingBottom: spacing.bottom },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -94,165 +87,149 @@ export default function ForgotPasswordScreen() {
         style={{ flex: 1 }}
       >
         {/* Back to Sign In */}
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <Feather name="arrow-left" size={22} color={c.text} />
-        </TouchableOpacity>
+        <View style={styles.backWrap}>
+          <IconButton
+            icon="arrow-left"
+            onPress={() => router.back()}
+            accessibilityLabel={t('login_a11y_back')}
+          />
+        </View>
 
         {sent ? (
-          <Animated.View entering={FadeInDown.duration(350)} style={styles.center}>
-            <View style={[styles.iconCircle, { backgroundColor: c.primaryLight }]}>
-              <Feather name="check-circle" size={48} color={c.primary} />
-            </View>
-            <Text style={[styles.title, { color: c.text }]}>{t('fp_check_email')}</Text>
-            <Text style={[styles.subtitle, { color: c.mutedForeground }]}>
-              {t('fp_sent', { email: email.trim() })}
-            </Text>
-            <TouchableOpacity
-              style={[styles.primaryBtn, { backgroundColor: c.primary }]}
-              onPress={() => router.replace('/(auth)/login' as any)}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.primaryBtnText}>{t('fp_back_login')}</Text>
-            </TouchableOpacity>
-            {/* Manual path to the reset screen — for when the email link doesn't
-                open the app; the token is normally pre-filled via deep link. */}
-            <TouchableOpacity onPress={() => router.push('/(auth)/reset-password' as any)} hitSlop={6}>
-              <Text style={[styles.fpResendLink, { color: c.primary }]}>{t('fp_open_reset')}</Text>
-            </TouchableOpacity>
+          <Animated.View entering={FadeInDown.duration(320)} style={styles.sentWrap}>
+            <GlassCard blur variant="elevated" contentStyle={styles.sentCard}>
+              <View style={[styles.iconCircle, { backgroundColor: c.primaryLight }]}>
+                <Feather name="check-circle" size={44} color={c.primary} />
+              </View>
+              <Text style={[styles.title, { color: c.text }]}>{t('fp_check_email')}</Text>
+              <Text style={[styles.subtitle, { color: c.mutedStrong }]}>
+                {t('fp_sent', { email: email.trim() })}
+              </Text>
+              <PrimaryButton
+                label={t('fp_back_login')}
+                onPress={() => router.replace('/(auth)/login' as any)}
+                style={styles.full}
+              />
+              {/* Manual path to the reset screen — for when the email link doesn't
+                  open the app; the token is normally pre-filled via deep link. */}
+              <PressableScale
+                onPress={() => router.push('/(auth)/reset-password' as any)}
+                hitSlop={8}
+                accessibilityRole="link"
+                accessibilityLabel={t('fp_open_reset')}
+              >
+                <Text style={[styles.sentLink, { color: c.primary }]}>{t('fp_open_reset')}</Text>
+              </PressableScale>
+            </GlassCard>
           </Animated.View>
         ) : (
           <>
-            {/* Standalone logo — no background box, matching the auth template */}
-            <Animated.View entering={FadeInDown.delay(0).duration(350)} style={styles.logoWrap}>
-              <LogoImage variant={c.background === '#0A0D0D' ? 'light' : 'green'} height={40} animateOnMount={false} />
-            </Animated.View>
-
-            {/* Title + subtitle */}
-            <Animated.View entering={FadeInDown.delay(100).duration(350)} style={styles.titleWrap}>
-              <Text style={[styles.title, { color: c.text }]}>{t('fp_title')}</Text>
-              <Text style={[styles.subtitle, { color: c.mutedForeground }]}>{t('fp_subtitle')}</Text>
+            {/* Header: text left, logo right */}
+            <Animated.View entering={FadeInDown.duration(320)} style={styles.headerRow}>
+              <View style={styles.headerText}>
+                <Text style={[styles.title, { color: c.text }]} maxFontSizeMultiplier={1.3}>
+                  {t('fp_title')}
+                </Text>
+                <Text style={[styles.subtitle, { color: c.mutedStrong }]} numberOfLines={3}>
+                  {t('fp_subtitle')}
+                </Text>
+              </View>
+              <View
+                style={styles.logoBox}
+                accessible={false}
+                importantForAccessibility="no-hide-descendants"
+                accessibilityElementsHidden
+              >
+                <LogoImage variant={g.isDark ? 'light' : 'green'} height={34} animateOnMount={false} />
+              </View>
             </Animated.View>
 
             {/* General error banner (network / server errors) */}
             {!!formError && (
-              <Animated.View entering={FadeIn.duration(200)} style={[styles.errorBanner, { backgroundColor: c.card, borderColor: c.destructive }]}>
+              <Animated.View
+                entering={FadeIn.duration(200)}
+                style={[styles.errorBanner, { backgroundColor: g.flatFill, borderColor: c.destructive }]}
+              >
                 <Feather name="alert-circle" size={16} color={c.destructive} />
                 <Text style={[styles.errorBannerText, { color: c.destructive }]}>{formError}</Text>
               </Animated.View>
             )}
 
-            {/* Email field */}
-            <Animated.View entering={FadeInDown.delay(180).duration(350)}>
-              <Text style={[styles.label, { color: c.text }]}>{t('fp_email_label')}</Text>
-              <View
-                style={[
-                  styles.inputRow,
-                  { backgroundColor: c.input, borderColor: inputBorder, borderWidth: focusedField || emailError ? 1.5 : 1 },
-                ]}
-              >
-                <Feather
-                  name="mail"
-                  size={18}
-                  color={focusedField ? c.primary : c.mutedForeground}
-                  style={styles.inputIcon}
-                />
-                <TextInput
-                  style={[styles.input, { color: c.text }]}
+            <Animated.View entering={FadeInDown.delay(80).duration(320)}>
+              <GlassCard blur contentStyle={styles.card}>
+                <GlassInput
+                  label={t('fp_email_label')}
+                  icon="mail"
                   placeholder="you@email.com"
-                  placeholderTextColor={c.mutedForeground}
                   value={email}
                   onChangeText={(v) => {
                     setEmail(v);
                     if (emailError) setEmailError(null);
                   }}
-                  onFocus={() => setFocusedField(true)}
-                  onBlur={() => setFocusedField(false)}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoCorrect={false}
+                  autoComplete="email"
+                  textContentType="emailAddress"
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
+                    void handleSend();
+                  }}
                   editable={!loading}
+                  error={emailError}
                 />
-              </View>
-              {!!emailError && (
-                <Text style={[styles.fieldError, { color: c.destructive }]}>{emailError}</Text>
-              )}
-            </Animated.View>
-
-            {/* Primary action button — disabled + spinner while submitting */}
-            <Animated.View entering={FadeInDown.delay(240).duration(350)}>
-              <TouchableOpacity
-                style={[styles.primaryBtn, { backgroundColor: loading ? c.primaryDark : c.primary, marginTop: 8 }]}
-                onPress={handleSend}
-                disabled={loading}
-                activeOpacity={0.85}
-              >
-                {loading ? (
-                  <ActivityIndicator color="#FFF" size="small" />
-                ) : (
-                  <Text style={styles.primaryBtnText}>{t('fp_send')}</Text>
-                )}
-              </TouchableOpacity>
+                <PrimaryButton
+                  label={t('fp_send')}
+                  onPress={handleSend}
+                  loading={loading}
+                  style={styles.cardButton}
+                />
+              </GlassCard>
             </Animated.View>
           </>
         )}
       </KeyboardAwareScrollViewCompat>
-    </View>
+    </SafeScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  container: { flexGrow: 1, paddingHorizontal: 28 },
-  backBtn: { marginBottom: 8, alignSelf: 'flex-start' },
-  logoWrap: { alignItems: 'center', marginTop: 8, marginBottom: 24 },
-  titleWrap: { alignItems: 'center', marginBottom: 24 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
+  container: { flexGrow: 1, paddingHorizontal: 20 },
+  backWrap: { marginBottom: 10 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 18 },
+  headerText: { flex: 1 },
+  logoBox: { width: 76, alignItems: 'flex-end' },
+  title: {
+    fontFamily: 'Manrope_700Bold',
+    fontSize: 25,
+    marginBottom: 8,
+  },
+  subtitle: {
+    fontFamily: 'Manrope_400Regular',
+    fontSize: 13.5,
+    lineHeight: 19,
+  },
+  sentWrap: { flex: 1, justifyContent: 'center' },
+  sentCard: { padding: 24, alignItems: 'center', gap: 14 },
   iconCircle: {
     width: 80,
     height: 80,
     borderRadius: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
   },
-  title: { fontFamily: 'Manrope_700Bold', fontSize: 26, marginBottom: 8, textAlign: 'center' },
-  subtitle: {
-    fontFamily: 'Manrope_400Regular',
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-    paddingHorizontal: 8,
-    marginBottom: 16,
-  },
+  full: { alignSelf: 'stretch' },
+  sentLink: { fontFamily: 'Manrope_500Medium', fontSize: 14, paddingVertical: 8 },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
     padding: 12,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   errorBannerText: { flex: 1, fontFamily: 'Manrope_400Regular', fontSize: 13, lineHeight: 18 },
-  label: { fontFamily: 'Manrope_500Medium', fontSize: 13, marginBottom: 7 },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-  },
-  inputIcon: { marginRight: 10 },
-  input: { flex: 1, fontFamily: 'Manrope_400Regular', fontSize: 14, padding: 0 },
-  fieldError: { fontFamily: 'Manrope_400Regular', fontSize: 12, marginTop: 5 },
-  primaryBtn: {
-    borderRadius: 28,
-    paddingVertical: 16,
-    alignItems: 'center',
-    minHeight: 52,
-    justifyContent: 'center',
-    alignSelf: 'stretch',
-  },
-  primaryBtnText: { fontFamily: 'Manrope_600SemiBold', fontSize: 16, color: '#FFF' },
-  fpResendLink: { fontFamily: 'Manrope_500Medium', fontSize: 14, paddingVertical: 8 },
+  card: { padding: 18 },
+  cardButton: { marginTop: 16 },
 });

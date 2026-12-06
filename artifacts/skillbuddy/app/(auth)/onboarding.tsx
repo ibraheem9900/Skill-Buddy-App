@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Animated, {
@@ -11,6 +11,7 @@ import Animated, {
 import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import LogoImage from '@/components/LogoImage';
+import { PrimaryButton } from '@/components/ui';
 
 const SPLASH_VIDEO = require('@/assets/videos/splash-intro.mp4');
 
@@ -98,15 +99,11 @@ export default function OnboardingSplash() {
           <Animated.View
             entering={FadeInDown.delay(200).duration(400)}
           >
-            <TouchableOpacity
-              style={styles.btnTouch}
+            <PrimaryButton
+              label={t('onb_splash_get_started')}
               onPress={goNext}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.btnText}>
-                {t('onb_splash_get_started')}
-              </Text>
-            </TouchableOpacity>
+              style={styles.btnTouch}
+            />
           </Animated.View>
         </Animated.View>
       )}
@@ -145,17 +142,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   btnTouch: {
-    backgroundColor: '#2b795c',
     paddingHorizontal: 48,
-    paddingVertical: 16,
-    borderRadius: 30,
     minWidth: 200,
-    alignItems: 'center',
-  },
-  btnText: {
-    fontFamily: 'Manrope_600SemiBold',
-    fontSize: 17,
-    color: '#FFFFFF',
-    textAlign: 'center',
   },
 });

@@ -1,23 +1,17 @@
 import React, { useState } from 'react';
-import {
-  Alert,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-  ActivityIndicator,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Feather, Ionicons } from '@expo/vector-icons';
+import { Feather } from '@expo/vector-icons';
 import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
 import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import LogoImage from '@/components/LogoImage';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
+import PressableScale from '@/components/PressableScale';
+import SafeScreen, { useSafeAreaSpacing } from '@/components/SafeScreen';
+import { AppleMark, GoogleMark } from '@/components/BrandMarks';
+import { GlassCard, GlassInput, IconButton, PrimaryButton, SecondaryButton, useGlass } from '@/components/ui';
 import { authApi } from '@/services/api';
 import { PRIVACY_VERSION, TERMS_VERSION } from '@/config/legal';
 
@@ -63,11 +57,13 @@ function extractApiErrors(err: any): { fields: Record<string, string>; general: 
 }
 
 export default function SignupScreen() {
-  const insets = useSafeAreaInsets();
+  const spacing = useSafeAreaSpacing();
   const router = useRouter();
   const { colors: c } = useTheme();
   const { t } = useLanguage();
   const { signup } = useAuth();
+  const g = useGlass();
+  const isDark = g.isDark;
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -75,11 +71,8 @@ export default function SignupScreen() {
   const [personalCode, setPersonalCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [focusedField, setFocusedField] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -183,317 +176,296 @@ export default function SignupScreen() {
     }
   };
 
-  const fieldBorder = (field: string) => {
-    if (fieldErrors[field]) return c.destructive;
-    return focusedField === field ? c.primary : c.border;
-  };
-
-  const renderFieldError = (field: string) =>
-    fieldErrors[field] ? (
-      <Text style={[styles.fieldError, { color: c.destructive }]}>{fieldErrors[field]}</Text>
-    ) : null;
-
   return (
-    <View style={[styles.screen, { backgroundColor: c.background }]}>
+    <SafeScreen>
       <KeyboardAwareScrollViewCompat
-        contentContainerStyle={[styles.container, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24 }]}
+        contentContainerStyle={[
+          styles.container,
+          { paddingTop: spacing.top, paddingBottom: spacing.bottom },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         bottomOffset={60}
         style={{ flex: 1 }}
       >
         {/* Back to choice screen */}
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.replace('/(auth)/choice' as any)}>
-          <Feather name="arrow-left" size={22} color={c.text} />
-        </TouchableOpacity>
+        <View style={styles.backWrap}>
+          <IconButton
+            icon="arrow-left"
+            onPress={() => router.replace('/(auth)/choice' as any)}
+            accessibilityLabel={t('login_a11y_back')}
+          />
+        </View>
 
-        {/* Standalone logo — no background box */}
-        <Animated.View entering={FadeInDown.delay(0).duration(350)} style={styles.logoWrap}>
-          <LogoImage variant={c.background === '#0A0D0D' ? 'light' : 'green'} height={40} animateOnMount={false} />
-        </Animated.View>
-
-        {/* Title + subtitle */}
-        <Animated.View entering={FadeInDown.delay(100).duration(350)} style={styles.titleWrap}>
-          <Text style={[styles.title, { color: c.text }]}>{t('onb_signup_title')}</Text>
-          <Text style={[styles.subtitle, { color: c.mutedForeground }]}>{t('onb_signup_subtitle')}</Text>
+        {/* Header: copy left, logo right */}
+        <Animated.View entering={FadeInDown.duration(320)} style={styles.headerRow}>
+          <View style={styles.headerText}>
+            <Text style={[styles.title, { color: c.text }]} maxFontSizeMultiplier={1.3}>
+              {t('onb_signup_title')}
+            </Text>
+            <Text
+              style={[styles.subtitle, { color: c.mutedStrong }]}
+              numberOfLines={3}
+              maxFontSizeMultiplier={1.2}
+            >
+              {t('onb_signup_subtitle')}
+            </Text>
+          </View>
+          <View
+            style={styles.logoBox}
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+          >
+            <LogoImage variant={isDark ? 'light' : 'green'} height={34} animateOnMount={false} />
+          </View>
         </Animated.View>
 
         {/* General error banner (network errors, terms gate, unmapped API errors) */}
         {!!formError && (
-          <Animated.View entering={FadeIn.duration(200)} style={[styles.errorBanner, { backgroundColor: c.card, borderColor: c.destructive }]}>
+          <Animated.View
+            entering={FadeIn.duration(200)}
+            style={[styles.errorBanner, { backgroundColor: g.flatFill, borderColor: c.destructive }]}
+          >
             <Feather name="alert-circle" size={16} color={c.destructive} />
             <Text style={[styles.errorBannerText, { color: c.destructive }]}>{formError}</Text>
           </Animated.View>
         )}
 
-        {/* Form fields */}
-        <Animated.View entering={FadeInDown.delay(180).duration(350)}>
-          {/* First Name */}
-          <View style={styles.fieldWrap}>
-            <Text style={[styles.label, { color: c.text }]}>{t('onb_signup_first_name')}</Text>
-            <View style={[styles.inputRow, { backgroundColor: c.input, borderColor: fieldBorder('firstName'), borderWidth: focusedField === 'firstName' || fieldErrors.firstName ? 1.5 : 1 }]}>
-              <Feather name="user" size={18} color={focusedField === 'firstName' ? c.primary : c.mutedForeground} style={styles.inputIcon} />
-              <TextInput
-                style={[styles.input, { color: c.text }]}
-                placeholder={t('onb_signup_first_name')}
-                placeholderTextColor={c.mutedForeground}
-                value={firstName}
-                onChangeText={(v) => { setFirstName(v); clearError('firstName'); }}
-                onFocus={() => setFocusedField('firstName')}
-                onBlur={() => setFocusedField(null)}
-                autoCapitalize="words"
-              />
-            </View>
-            {renderFieldError('firstName')}
-          </View>
+        {/* One glass card holding every field and the primary action */}
+        <Animated.View entering={FadeInDown.delay(80).duration(320)}>
+          <GlassCard blur variant="elevated" contentStyle={styles.card}>
+            <GlassInput
+              label={t('onb_signup_first_name')}
+              icon="user"
+              placeholder={t('onb_signup_first_name')}
+              value={firstName}
+              onChangeText={(v) => {
+                setFirstName(v);
+                clearError('firstName');
+              }}
+              autoCapitalize="words"
+              autoComplete="given-name"
+              textContentType="givenName"
+              returnKeyType="next"
+              error={fieldErrors.firstName}
+            />
+            <GlassInput
+              label={t('onb_signup_last_name')}
+              icon="user"
+              placeholder={t('onb_signup_last_name')}
+              value={lastName}
+              onChangeText={(v) => {
+                setLastName(v);
+                clearError('lastName');
+              }}
+              autoCapitalize="words"
+              autoComplete="family-name"
+              textContentType="familyName"
+              returnKeyType="next"
+              error={fieldErrors.lastName}
+            />
+            <GlassInput
+              label={t('onb_signup_email')}
+              icon="mail"
+              placeholder="example@email.com"
+              value={email}
+              onChangeText={(v) => {
+                setEmail(v);
+                clearError('email');
+              }}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+              textContentType="emailAddress"
+              returnKeyType="next"
+              error={fieldErrors.email}
+            />
+            <GlassInput
+              label={t('onb_signup_personal_code')}
+              icon="credit-card"
+              placeholder={t('onb_signup_personal_code')}
+              value={personalCode}
+              onChangeText={(v) => {
+                setPersonalCode(v);
+                clearError('personalCode');
+              }}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="next"
+              error={fieldErrors.personalCode}
+            />
+            <GlassInput
+              label={t('onb_signup_password')}
+              icon="lock"
+              placeholder="••••••••••••"
+              value={password}
+              onChangeText={(v) => {
+                setPassword(v);
+                clearError('password');
+              }}
+              passwordToggle
+              autoComplete="new-password"
+              textContentType="newPassword"
+              returnKeyType="next"
+              error={fieldErrors.password}
+            />
+            <GlassInput
+              label={t('onb_signup_confirm_password')}
+              icon="lock"
+              placeholder="••••••••••••"
+              value={confirmPassword}
+              onChangeText={(v) => {
+                setConfirmPassword(v);
+                clearError('confirmPassword');
+              }}
+              passwordToggle
+              autoComplete="new-password"
+              textContentType="newPassword"
+              returnKeyType="done"
+              error={fieldErrors.confirmPassword}
+            />
 
-          {/* Last Name */}
-          <View style={styles.fieldWrap}>
-            <Text style={[styles.label, { color: c.text }]}>{t('onb_signup_last_name')}</Text>
-            <View style={[styles.inputRow, { backgroundColor: c.input, borderColor: fieldBorder('lastName'), borderWidth: focusedField === 'lastName' || fieldErrors.lastName ? 1.5 : 1 }]}>
-              <Feather name="user" size={18} color={focusedField === 'lastName' ? c.primary : c.mutedForeground} style={styles.inputIcon} />
-              <TextInput
-                style={[styles.input, { color: c.text }]}
-                placeholder={t('onb_signup_last_name')}
-                placeholderTextColor={c.mutedForeground}
-                value={lastName}
-                onChangeText={(v) => { setLastName(v); clearError('lastName'); }}
-                onFocus={() => setFocusedField('lastName')}
-                onBlur={() => setFocusedField(null)}
-                autoCapitalize="words"
-              />
-            </View>
-            {renderFieldError('lastName')}
-          </View>
-
-          {/* Email */}
-          <View style={styles.fieldWrap}>
-            <Text style={[styles.label, { color: c.text }]}>{t('onb_signup_email')}</Text>
-            <View style={[styles.inputRow, { backgroundColor: c.input, borderColor: fieldBorder('email'), borderWidth: focusedField === 'email' || fieldErrors.email ? 1.5 : 1 }]}>
-              <Feather name="mail" size={18} color={focusedField === 'email' ? c.primary : c.mutedForeground} style={styles.inputIcon} />
-              <TextInput
-                style={[styles.input, { color: c.text }]}
-                placeholder="example@email.com"
-                placeholderTextColor={c.mutedForeground}
-                value={email}
-                onChangeText={(v) => { setEmail(v); clearError('email'); }}
-                onFocus={() => setFocusedField('email')}
-                onBlur={() => setFocusedField(null)}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </View>
-            {renderFieldError('email')}
-          </View>
-
-          {/* Personal ID Code (required by POST /api/v1/auth/signup) */}
-          <View style={styles.fieldWrap}>
-            <Text style={[styles.label, { color: c.text }]}>{t('onb_signup_personal_code')}</Text>
-            <View style={[styles.inputRow, { backgroundColor: c.input, borderColor: fieldBorder('personalCode'), borderWidth: focusedField === 'personalCode' || fieldErrors.personalCode ? 1.5 : 1 }]}>
-              <Feather name="credit-card" size={18} color={focusedField === 'personalCode' ? c.primary : c.mutedForeground} style={styles.inputIcon} />
-              <TextInput
-                style={[styles.input, { color: c.text }]}
-                placeholder={t('onb_signup_personal_code')}
-                placeholderTextColor={c.mutedForeground}
-                value={personalCode}
-                onChangeText={(v) => { setPersonalCode(v); clearError('personalCode'); }}
-                onFocus={() => setFocusedField('personalCode')}
-                onBlur={() => setFocusedField(null)}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </View>
-            {renderFieldError('personalCode')}
-          </View>
-
-          {/* Password */}
-          <View style={styles.fieldWrap}>
-            <Text style={[styles.label, { color: c.text }]}>{t('onb_signup_password')}</Text>
-            <View style={[styles.inputRow, { backgroundColor: c.input, borderColor: fieldBorder('password'), borderWidth: focusedField === 'password' || fieldErrors.password ? 1.5 : 1 }]}>
-              <Feather name="lock" size={18} color={focusedField === 'password' ? c.primary : c.mutedForeground} style={styles.inputIcon} />
-              <TextInput
-                style={[styles.input, { color: c.text }]}
-                placeholder="••••••••••••"
-                placeholderTextColor={c.mutedForeground}
-                value={password}
-                onChangeText={(v) => { setPassword(v); clearError('password'); }}
-                onFocus={() => setFocusedField('password')}
-                onBlur={() => setFocusedField(null)}
-                secureTextEntry={!showPassword}
-              />
-              <Pressable hitSlop={8} onPress={() => setShowPassword(!showPassword)}>
-                <Feather name={showPassword ? 'eye' : 'eye-off'} size={18} color={c.mutedForeground} />
-              </Pressable>
-            </View>
-            {renderFieldError('password')}
-          </View>
-
-          {/* Confirm Password */}
-          <View style={styles.fieldWrap}>
-            <Text style={[styles.label, { color: c.text }]}>{t('onb_signup_confirm_password')}</Text>
-            <View style={[styles.inputRow, { backgroundColor: c.input, borderColor: fieldBorder('confirmPassword'), borderWidth: focusedField === 'confirmPassword' || fieldErrors.confirmPassword ? 1.5 : 1 }]}>
-              <Feather name="lock" size={18} color={focusedField === 'confirmPassword' ? c.primary : c.mutedForeground} style={styles.inputIcon} />
-              <TextInput
-                style={[styles.input, { color: c.text }]}
-                placeholder="••••••••••••"
-                placeholderTextColor={c.mutedForeground}
-                value={confirmPassword}
-                onChangeText={(v) => { setConfirmPassword(v); clearError('confirmPassword'); }}
-                onFocus={() => setFocusedField('confirmPassword')}
-                onBlur={() => setFocusedField(null)}
-                secureTextEntry={!showConfirmPassword}
-              />
-              <Pressable hitSlop={8} onPress={() => setShowConfirmPassword(!showConfirmPassword)}>
-                <Feather name={showConfirmPassword ? 'eye' : 'eye-off'} size={18} color={c.mutedForeground} />
-              </Pressable>
-            </View>
-            {renderFieldError('confirmPassword')}
-          </View>
-
-          {/* Item 17 — required consent; both documents are tappable links and
-              the button stays disabled until it is ticked. */}
-          <View style={styles.termsRow}>
-            <TouchableOpacity
-              onPress={() => { setAgreed(!agreed); if (!agreed) setFormError(null); }}
-              hitSlop={10}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: agreed }}
-              style={[styles.checkbox, { borderColor: agreed ? c.primary : c.border }, agreed && { backgroundColor: c.primary }]}
-            >
-              {agreed && <Feather name="check" size={12} color="#FFF" />}
-            </TouchableOpacity>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.termsText, { color: c.text }]}>{t('signup_consent_prefix')}</Text>
-              <View style={styles.termsLinks}>
-                <TouchableOpacity onPress={() => router.push('/profile/legal?type=terms' as any)} hitSlop={8}>
-                  <Text style={[styles.termsLink, { color: c.primary }]}>{t('profile_terms')}</Text>
-                </TouchableOpacity>
-                <Text style={[styles.termsText, { color: c.text }]}>{t('signup_consent_and')}</Text>
-                <TouchableOpacity onPress={() => router.push('/profile/legal?type=privacy' as any)} hitSlop={8}>
-                  <Text style={[styles.termsLink, { color: c.primary }]}>{t('settings_privacy_policy')}</Text>
-                </TouchableOpacity>
+            {/* Item 17 — required consent; both documents are tappable links and
+                the button stays disabled until it is ticked. */}
+            <View style={styles.termsRow}>
+              <PressableScale
+                onPress={() => {
+                  setAgreed(!agreed);
+                  if (!agreed) setFormError(null);
+                }}
+                containerStyle={styles.checkboxTouch}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: agreed }}
+                accessibilityLabel={t('signup_consent_prefix')}
+              >
+                <View
+                  style={[
+                    styles.checkbox,
+                    { borderColor: agreed ? c.primary : g.fieldBorder },
+                    agreed && { backgroundColor: c.primary },
+                  ]}
+                >
+                  {agreed && <Feather name="check" size={12} color={c.primaryForeground} />}
+                </View>
+              </PressableScale>
+              <View style={styles.termsBody}>
+                <Text style={[styles.termsText, { color: c.text }]}>
+                  {t('signup_consent_prefix')}
+                </Text>
+                <View style={styles.termsLinks}>
+                  <PressableScale
+                    onPress={() => router.push('/profile/legal?type=terms' as any)}
+                    hitSlop={8}
+                    accessibilityRole="link"
+                  >
+                    <Text style={[styles.termsLink, { color: c.primary }]}>{t('profile_terms')}</Text>
+                  </PressableScale>
+                  <Text style={[styles.termsText, { color: c.text }]}>{t('signup_consent_and')}</Text>
+                  <PressableScale
+                    onPress={() => router.push('/profile/legal?type=privacy' as any)}
+                    hitSlop={8}
+                    accessibilityRole="link"
+                  >
+                    <Text style={[styles.termsLink, { color: c.primary }]}>
+                      {t('settings_privacy_policy')}
+                    </Text>
+                  </PressableScale>
+                </View>
               </View>
             </View>
-          </View>
 
-          {/* Primary action button — disabled + spinner while submitting */}
-          <TouchableOpacity
-            style={[styles.primaryBtn, { backgroundColor: loading ? c.primaryDark : c.primary, opacity: !agreed ? 0.55 : 1 }]}
-            onPress={handleSignup}
-            disabled={loading || !agreed}
-            activeOpacity={0.85}
-          >
-            {loading ? (
-              <ActivityIndicator color="#FFF" size="small" />
-            ) : (
-              <Text style={styles.primaryBtnText}>{t('onb_signup_create')}</Text>
-            )}
-          </TouchableOpacity>
+            <PrimaryButton
+              label={t('onb_signup_create')}
+              onPress={handleSignup}
+              loading={loading}
+              disabled={!agreed}
+            />
+          </GlassCard>
         </Animated.View>
 
         {/* Divider */}
-        <Animated.View entering={FadeInDown.delay(280).duration(300)} style={styles.divider}>
+        <Animated.View entering={FadeInDown.delay(140).duration(300)} style={styles.divider}>
           <View style={[styles.divLine, { backgroundColor: c.border }]} />
           <Text style={[styles.divText, { color: c.mutedForeground }]}>{t('onb_choice_or')}</Text>
           <View style={[styles.divLine, { backgroundColor: c.border }]} />
         </Animated.View>
 
-        {/* Full-width social buttons */}
-        <Animated.View entering={FadeInDown.delay(320).duration(350)} style={styles.socialCol}>
-          <TouchableOpacity
-            style={[styles.socialBtn, { backgroundColor: c.card, borderColor: c.border }]}
+        {/* Full-width social buttons — real brand marks */}
+        <Animated.View entering={FadeInDown.delay(180).duration(320)} style={styles.socialCol}>
+          <SecondaryButton
+            label={t('onb_continue_google')}
             onPress={handleGoogleSignIn}
             disabled={loading}
-            activeOpacity={0.8}
-          >
-            <View style={styles.socialIconWrap}>
-              <Ionicons name="logo-google" size={20} color="#4285F4" />
-            </View>
-            <Text style={[styles.socialBtnText, { color: c.text }]}>{t('onb_continue_google')}</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.socialBtn, { backgroundColor: c.card, borderColor: c.border }]}
+            leading={<GoogleMark size={20} />}
+          />
+          <SecondaryButton
+            label={t('onb_continue_apple')}
             onPress={handleAppleSignIn}
             disabled={loading}
-            activeOpacity={0.8}
-          >
-            <View style={styles.socialIconWrap}>
-              <Ionicons name="logo-apple" size={22} color={c.text} />
-            </View>
-            <Text style={[styles.socialBtnText, { color: c.text }]}>{t('onb_continue_apple')}</Text>
-          </TouchableOpacity>
+            leading={<AppleMark size={22} color={isDark ? '#FFFFFF' : '#000000'} />}
+          />
         </Animated.View>
 
         {/* Switch to login */}
-        <Animated.View entering={FadeInDown.delay(360).duration(300)} style={styles.switchRow}>
-          <Text style={[styles.switchText, { color: c.mutedForeground }]}>{t('onb_login_have_account')}</Text>
-          <TouchableOpacity onPress={() => router.replace('/(auth)/login' as any)} hitSlop={6}>
-            <Text style={[styles.switchLink, { color: c.primary }]}>{t('onb_login_signin_link')}</Text>
-          </TouchableOpacity>
+        <Animated.View entering={FadeInDown.delay(220).duration(300)} style={styles.switchRow}>
+          <Text style={[styles.switchText, { color: c.mutedStrong }]}>
+            {t('onb_login_have_account')}
+          </Text>
+          <PressableScale
+            onPress={() => router.replace('/(auth)/login' as any)}
+            hitSlop={8}
+            accessibilityRole="link"
+            accessibilityLabel={t('onb_login_signin_link')}
+          >
+            <Text style={[styles.switchLink, { color: c.primary }]}>
+              {t('onb_login_signin_link')}
+            </Text>
+          </PressableScale>
         </Animated.View>
       </KeyboardAwareScrollViewCompat>
-    </View>
+    </SafeScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  container: { flexGrow: 1, paddingHorizontal: 28 },
-  backBtn: { marginBottom: 8, alignSelf: 'flex-start' },
-  logoWrap: { alignItems: 'center', marginTop: 8, marginBottom: 24 },
-  titleWrap: { alignItems: 'center', marginBottom: 24 },
-  title: { fontFamily: 'Manrope_700Bold', fontSize: 26, marginBottom: 8, textAlign: 'center' },
-  subtitle: { fontFamily: 'Manrope_400Regular', fontSize: 14, textAlign: 'center', lineHeight: 20, paddingHorizontal: 8 },
+  container: { flexGrow: 1, paddingHorizontal: 20 },
+  backWrap: { marginBottom: 10 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 18 },
+  headerText: { flex: 1 },
+  logoBox: { width: 76, alignItems: 'flex-end' },
+  title: { fontFamily: 'Manrope_700Bold', fontSize: 25, marginBottom: 6 },
+  subtitle: { fontFamily: 'Manrope_400Regular', fontSize: 13.5, lineHeight: 19 },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
     padding: 12,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   errorBannerText: { flex: 1, fontFamily: 'Manrope_400Regular', fontSize: 13, lineHeight: 18 },
-  fieldWrap: { marginBottom: 14 },
-  label: { fontFamily: 'Manrope_500Medium', fontSize: 13, marginBottom: 7 },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    borderWidth: 1,
-  },
-  inputIcon: { marginRight: 10 },
-  input: { flex: 1, fontFamily: 'Manrope_400Regular', fontSize: 14, padding: 0 },
-  fieldError: { fontFamily: 'Manrope_400Regular', fontSize: 12, marginTop: 5 },
-  termsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 20, marginTop: 4 },
+  card: { padding: 18, gap: 4 },
+  termsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 16, marginTop: 10 },
+  checkboxTouch: { paddingTop: 1 },
   checkbox: {
-    width: 20, height: 20, borderRadius: 6, borderWidth: 2,
-    alignItems: 'center', justifyContent: 'center', marginTop: 1,
+    width: 22,
+    height: 22,
+    borderRadius: 7,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  termsBody: { flex: 1 },
   termsText: { fontFamily: 'Manrope_400Regular', fontSize: 13, lineHeight: 18 },
   termsLinks: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginTop: 2 },
   termsLink: { fontFamily: 'Manrope_600SemiBold', fontSize: 13, textDecorationLine: 'underline' },
-  primaryBtn: { borderRadius: 28, paddingVertical: 16, alignItems: 'center', minHeight: 52, justifyContent: 'center' },
-  primaryBtnText: { fontFamily: 'Manrope_600SemiBold', fontSize: 16, color: '#FFF' },
-  divider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 24, marginBottom: 20 },
+  divider: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 22, marginBottom: 18 },
   divLine: { flex: 1, height: 1 },
   divText: { fontFamily: 'Manrope_400Regular', fontSize: 12 },
-  socialCol: { gap: 12, marginBottom: 28 },
-  socialBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    borderRadius: 28,
-    paddingVertical: 14,
-    borderWidth: 1,
-  },
-  socialIconWrap: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
-  socialBtnText: { fontFamily: 'Manrope_500Medium', fontSize: 15 },
+  socialCol: { gap: 12, marginBottom: 24 },
   switchRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' },
   switchText: { fontFamily: 'Manrope_400Regular', fontSize: 14 },
   switchLink: { fontFamily: 'Manrope_600SemiBold', fontSize: 14 },
