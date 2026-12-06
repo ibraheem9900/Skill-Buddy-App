@@ -20,6 +20,11 @@ import useReduceMotion from '@/components/tabBar/useReduceMotion';
 interface Props extends PressableProps {
   /** Applied to the animated inner view (width, radius, background…). */
   style?: StyleProp<ViewStyle>;
+  /**
+   * Applied to the Pressable itself — use for layout that must sit on the
+   * touchable (flex: 1 in a row, absolute positioning, width).
+   */
+  containerStyle?: StyleProp<ViewStyle>;
   children: React.ReactNode;
   /** How far the surface shrinks on press. */
   scaleTo?: number;
@@ -27,6 +32,7 @@ interface Props extends PressableProps {
 
 export default function PressableScale({
   style,
+  containerStyle,
   children,
   scaleTo = 0.97,
   onPressIn,
@@ -63,6 +69,7 @@ export default function PressableScale({
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       disabled={disabled}
+      style={containerStyle}
       {...rest}
     >
       <Animated.View style={[style, { opacity, transform: [{ scale }] }]}>{children}</Animated.View>

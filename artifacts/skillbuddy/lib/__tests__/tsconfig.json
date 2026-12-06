@@ -116,6 +116,7 @@
     "./invoiceSummary.test.ts",
     "./chatUi.test.ts",
     "./arrivalWindow.test.ts",
-    "./denialLimit.test.ts"
+    "./denialLimit.test.ts",
+    "./uiLayout.test.ts"
   ]
 }

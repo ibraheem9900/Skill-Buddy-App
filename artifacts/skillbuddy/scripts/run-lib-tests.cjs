@@ -117,6 +117,7 @@ const TEST_FILES = [
   'chatUi.test.js',
   'arrivalWindow.test.js',
   'denialLimit.test.js',
+  'uiLayout.test.js',
 ];
 
 const VERBOSE = process.argv.includes('--verbose') || process.argv.includes('-v');

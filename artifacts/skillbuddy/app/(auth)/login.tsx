@@ -175,7 +175,7 @@ export default function LoginScreen() {
   const blurTint = isDark ? 'dark' : 'light';
 
   return (
-    <SafeScreen>
+    <SafeScreen background={false}>
       <LinearGradient
         colors={isDark ? ['#05090A', '#0A0D0D', '#0C1713'] : ['#EAF7F0', '#F8F8F8', '#DFF1E8']}
         start={{ x: 0, y: 0 }}
