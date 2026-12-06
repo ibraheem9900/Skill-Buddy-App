@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { ActivityIndicator, Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Animated, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
@@ -9,6 +9,8 @@ import {
 import { canRemoveJob } from '@/lib/jobRemoval';
 import type { JobListItem } from '@/types';
 import CountdownTimer from './CountdownTimer';
+import PressableScale from './PressableScale';
+import { useGlass } from './ui';
 import { useLiveJobStatus } from '@/hooks/useLiveJobStatus';
 
 /**
@@ -42,6 +44,7 @@ export default function JobCard({
 }) {
   const { colors: c } = useTheme();
   const { t } = useLanguage();
+  const g = useGlass();
 
   /**
    * The removal fade: when the screen marks this card as `removing`, the card
@@ -84,11 +87,12 @@ export default function JobCard({
 
   return (
     <Animated.View style={{ opacity: fade }}>
-    <TouchableOpacity
-      style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}
+    <PressableScale
+      style={[styles.card, { backgroundColor: g.flatFill, borderColor: g.border }]}
       onPress={onPress}
-      activeOpacity={0.8}
       disabled={removing}
+      accessibilityRole="button"
+      accessibilityLabel={job.title}
     >
       <View style={styles.topRow}>
         <View style={[styles.urgencyChip, { backgroundColor: accentLight }]}>
@@ -178,14 +182,13 @@ export default function JobCard({
           compact full-width soft-red outline at the foot of the card, so it can
           never be mistaken for a primary action. */}
       {removable ? (
-        <TouchableOpacity
+        <PressableScale
           style={[
             styles.removeBtn,
             { borderColor: c.destructive, opacity: removing ? 0.5 : 1 },
           ]}
           onPress={onRemove}
           disabled={removing}
-          activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel={t('jobs_remove')}
         >
@@ -195,9 +198,9 @@ export default function JobCard({
             <Feather name="trash-2" size={14} color={c.destructive} />
           )}
           <Text style={[styles.removeText, { color: c.destructive }]}>{t('jobs_remove')}</Text>
-        </TouchableOpacity>
+        </PressableScale>
       ) : null}
-    </TouchableOpacity>
+    </PressableScale>
     </Animated.View>
   );
 }

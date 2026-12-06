@@ -1,17 +1,16 @@
 import React, { useCallback } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Feather, MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useTheme } from '@/context/ThemeContext';
+import PressableScale from '@/components/PressableScale';
+import { useGlass } from '@/components/ui';
 import { useBookmarks } from '@/context/BookmarkContext';
 import { useLanguage } from '@/context/LanguageContext';
 import type { Service } from '@/types';
 import Price from '@/components/Price';
-
-const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
 
 interface Props {
   service: Service;
@@ -23,13 +22,8 @@ export default function ServiceCard({ service, variant = 'vertical' }: Props) {
   const { isBookmarked, toggleBookmark } = useBookmarks();
   const { colors: c } = useTheme();
   const { tCat } = useLanguage();
-  const scale = useSharedValue(1);
+  const g = useGlass();
   const bookmarked = isBookmarked(service.id);
-
-  const animStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-
-  const onPressIn = () => { scale.value = withSpring(0.97); };
-  const onPressOut = () => { scale.value = withSpring(1); };
 
   const handleBookmark = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -42,12 +36,14 @@ export default function ServiceCard({ service, variant = 'vertical' }: Props) {
 
   if (variant === 'list') {
     return (
-      <AnimatedTouchable
-        style={[styles.listCard, { backgroundColor: c.card }, animStyle]}
-        activeOpacity={1}
-        onPressIn={onPressIn}
-        onPressOut={onPressOut}
+      <PressableScale
+        style={[
+          styles.listCard,
+          { backgroundColor: g.flatFill, borderColor: g.border },
+        ]}
         onPress={handlePress}
+        accessibilityRole="button"
+        accessibilityLabel={service.title}
       >
         <Image source={{ uri: service.image }} style={styles.listImage} contentFit="cover" />
         <View style={styles.listBody}>
@@ -61,21 +57,29 @@ export default function ServiceCard({ service, variant = 'vertical' }: Props) {
           </View>
           <Price amount={service.price} variant="inline" />
         </View>
-        <TouchableOpacity style={styles.listBookmark} onPress={handleBookmark}>
+        <PressableScale
+          containerStyle={styles.listBookmark}
+          onPress={handleBookmark}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={service.title}
+        >
           <Feather name="bookmark" size={18} color={c.primary} />
-        </TouchableOpacity>
-      </AnimatedTouchable>
+        </PressableScale>
+      </PressableScale>
     );
   }
 
   // Vertical card (for horizontal scrolls on home)
   return (
-    <AnimatedTouchable
-      style={[styles.card, { backgroundColor: c.card }, animStyle]}
-      activeOpacity={1}
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
+    <PressableScale
+      style={[
+        styles.card,
+        { backgroundColor: g.flatFill, borderColor: g.border },
+      ]}
       onPress={handlePress}
+      accessibilityRole="button"
+      accessibilityLabel={service.title}
     >
       <View style={styles.imageWrap}>
         <Image source={{ uri: service.image }} style={styles.image} contentFit="cover" />
@@ -83,11 +87,17 @@ export default function ServiceCard({ service, variant = 'vertical' }: Props) {
           <MaterialIcons name="star" size={12} color={c.rating} />
           <Text style={styles.ratingText}>{service.rating}</Text>
         </View>
-        <TouchableOpacity style={styles.bookmarkBtn} onPress={handleBookmark}>
+        <PressableScale
+          containerStyle={styles.bookmarkBtn}
+          onPress={handleBookmark}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={service.title}
+        >
           <View style={[styles.bookmarkBg, { backgroundColor: bookmarked ? c.primary : '#FFF' }]}>
             <Feather name="bookmark" size={14} color={bookmarked ? '#FFF' : '#1A1A1A'} />
           </View>
-        </TouchableOpacity>
+        </PressableScale>
       </View>
       <View style={styles.body}>
         <Text style={[styles.title, { color: c.text }]} numberOfLines={2}>{service.title}</Text>
@@ -97,14 +107,15 @@ export default function ServiceCard({ service, variant = 'vertical' }: Props) {
         </View>
         <Price amount={service.price} variant="stacked" />
       </View>
-    </AnimatedTouchable>
+    </PressableScale>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
     width: 175,
-    borderRadius: 16,
+    borderRadius: 18,
+    borderWidth: 1,
     overflow: 'hidden',
     marginRight: 14,
     elevation: 3,
@@ -137,7 +148,8 @@ const styles = StyleSheet.create({
   price: { fontFamily: 'Manrope_700Bold', fontSize: 13 },
   listCard: {
     flexDirection: 'row',
-    borderRadius: 16,
+    borderRadius: 18,
+    borderWidth: 1,
     overflow: 'hidden',
     marginBottom: 12,
     elevation: 2,
