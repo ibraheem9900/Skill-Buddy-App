@@ -1458,7 +1458,7 @@ export default function JobBidsScreen() {
   /* ─────────────────────────────────────────────────────── shared chrome ── */
 
   const shell = (children: React.ReactNode) => (
-    <View style={[styles.root, { backgroundColor: c.background, paddingTop: insets.top }]}>
+    <View style={[styles.root, { backgroundColor: 'transparent', paddingTop: insets.top }]}>
       <View style={[styles.header, { backgroundColor: c.surface, borderBottomColor: c.border }]}>
         <BackButton />
         <Text style={[styles.headerTitle, { color: c.text }]} numberOfLines={1}>

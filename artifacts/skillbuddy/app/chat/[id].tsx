@@ -46,7 +46,7 @@ export default function ChatThreadScreen() {
   // No thread can exist without a chat backend — honest empty state.
   if (!thread) {
     return (
-      <View style={[styles.root, { backgroundColor: c.background }]}>
+      <View style={[styles.root, { backgroundColor: 'transparent' }]}>
         <View style={[styles.header, { paddingTop: insets.top + 8, backgroundColor: c.headerBg }]}>
           <View style={styles.headerLeft}>
             <BackButton color="#FFF" style={{ backgroundColor: 'rgba(255,255,255,0.25)', shadowOpacity: 0 }} />
@@ -131,7 +131,7 @@ export default function ChatThreadScreen() {
   };
 
   return (
-    <View style={[styles.root, { backgroundColor: c.background }]}>
+    <View style={[styles.root, { backgroundColor: 'transparent' }]}>
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 8, backgroundColor: c.headerBg }]}>
         <View style={styles.headerLeft}>

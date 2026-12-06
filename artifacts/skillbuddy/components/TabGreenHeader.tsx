@@ -13,7 +13,6 @@
  */
 import React, { useCallback, useState, type ReactNode, type RefObject } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
-import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -21,6 +20,7 @@ import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import PressableScale from '@/components/PressableScale';
 import { useGlass } from '@/components/ui';
+import GlassBlur from '@/components/ui/GlassBlur';
 
 export interface HeaderSearchProps {
   value: string;
@@ -77,12 +77,7 @@ export default function TabGreenHeader({
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
         {/* Blurred brand-green glass so the header reads as one surface with
             the rest of the app. */}
-        <BlurView
-          intensity={70}
-          tint={g.blurTint}
-          style={StyleSheet.absoluteFill}
-          {...g.androidBlur}
-        />
+        <GlassBlur intensity={70} tint={g.blurTint} style={StyleSheet.absoluteFill} />
         <View
           pointerEvents="none"
           style={[
@@ -141,24 +136,26 @@ export default function TabGreenHeader({
             </View>
             {filter ? (
               <PressableScale
-                style={styles.filterBtn}
+                containerStyle={styles.filterBtn}
                 onPress={filter.onPress}
                 accessibilityRole="button"
                 accessibilityLabel={filter.label}
               >
-                <Feather name="sliders" size={16} color={c.primary} />
-                {filter.count != null && filter.count > 0 ? (
-                  <View
-                    style={[
-                      styles.filterBadge,
-                      // Same ring the Services header always had (white surface),
-                      // so extracting the component did not restyle that tab.
-                      { backgroundColor: c.destructive, borderColor: c.surface },
-                    ]}
-                  >
-                    <Text style={styles.filterBadgeText}>{filter.count}</Text>
-                  </View>
-                ) : null}
+                <View style={styles.filterBtnInner}>
+                  <Feather name="sliders" size={16} color={c.primary} />
+                  {filter.count != null && filter.count > 0 ? (
+                    <View
+                      style={[
+                        styles.filterBadge,
+                        // Same ring the Services header always had (white surface),
+                        // so extracting the component did not restyle that tab.
+                        { backgroundColor: c.destructive, borderColor: '#FFFFFF' },
+                      ]}
+                    >
+                      <Text style={styles.filterBadgeText}>{filter.count}</Text>
+                    </View>
+                  ) : null}
+                </View>
               </PressableScale>
             ) : null}
           </View>
@@ -205,7 +202,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: Platform.OS === 'ios' ? 11 : 8,
-    backgroundColor: '#FFF',
+    minHeight: 40,
+    backgroundColor: 'rgba(255,255,255,0.94)',
   },
   searchInput: {
     flex: 1,
@@ -229,12 +227,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   filterBtn: {
-    backgroundColor: '#FFF',
+    backgroundColor: 'rgba(255,255,255,0.94)',
     width: 44,
+    // Exactly as tall as the search bar (8 + 24 + 8), so the two line up.
+    height: 40,
     borderRadius: 12,
+    position: 'relative',
+  },
+  filterBtnInner: {
+    flex: 1,
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
   },
   filterBadge: {
     position: 'absolute',

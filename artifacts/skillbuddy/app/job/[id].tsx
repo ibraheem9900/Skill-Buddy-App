@@ -1210,7 +1210,7 @@ function BiddingDashboardScreen() {
 
     if (detailStatus === 'idle' || detailStatus === 'loading') {
       return (
-        <View style={[styles.root, { backgroundColor: c.background, paddingTop: insets.top }]}>
+        <View style={[styles.root, { backgroundColor: 'transparent', paddingTop: insets.top }]}>
           <BrandedLoader size={44} />
         </View>
       );
@@ -1245,7 +1245,7 @@ function BiddingDashboardScreen() {
         // No paddingTop here: the hero itself owns the status-bar inset, so
         // the green surface stays FULL-BLEED (a root inset would leave a white
         // band above it on the error screen).
-        <View style={[styles.root, { backgroundColor: c.background }]}>
+        <View style={[styles.root, { backgroundColor: 'transparent' }]}>
           {serverHeader(t('jobs_title'))}
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
             <View
@@ -1742,7 +1742,7 @@ function BiddingDashboardScreen() {
     };
 
     return (
-      <View style={[styles.root, { backgroundColor: c.background }]}>
+      <View style={[styles.root, { backgroundColor: 'transparent' }]}>
         <StatusBar style={statusBarLight ? 'light' : 'auto'} />
         {serverHeader(serverJob.title, description)}
 
@@ -2688,7 +2688,7 @@ function BiddingDashboardScreen() {
   // Non-numeric id — a legacy 'j1'/'j2' deep link into the mock catalogue
   // that was removed with the mock data. Honest not-found state.
   return (
-    <View style={[styles.root, { backgroundColor: c.background, paddingTop: insets.top }]}>
+    <View style={[styles.root, { backgroundColor: 'transparent', paddingTop: insets.top }]}>
       <EmptyState icon="alert-circle" title={t('job_not_found')} />
     </View>
   );

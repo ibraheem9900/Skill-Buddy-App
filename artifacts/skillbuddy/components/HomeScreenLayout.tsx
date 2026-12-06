@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import LogoImage from '@/components/LogoImage';
+import GlassBlur from '@/components/ui/GlassBlur';
 
 /**
  * HomeScreenLayout — the WHOLE Home screen chrome, shared by the Client and
@@ -60,8 +61,18 @@ export default function HomeScreenLayout({
   const TAB_H = Platform.OS === 'web' ? 84 : 60;
 
   return (
-    <View style={[styles.root, { backgroundColor: c.background }]}>
-      <View style={[styles.header, { backgroundColor: c.headerBg, paddingTop: insets.top + 10 }]}>
+    <View style={styles.root}>
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: isDark ? 'rgba(12, 17, 17, 0.86)' : 'rgba(43, 121, 92, 0.92)',
+            paddingTop: insets.top + 10,
+          },
+        ]}
+      >
+        {/* Frosted brand header — the same glass the tab bar and cards use. */}
+        <GlassBlur intensity={70} tint={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
         {isDark && (
           <View style={styles.headerGlow} pointerEvents="none">
             <LinearGradient
@@ -205,15 +216,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#FFF',
+    minHeight: 42,
+    backgroundColor: 'rgba(255,255,255,0.94)',
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
   searchPlaceholder: { fontFamily: 'Manrope_400Regular', fontSize: 13, color: '#9E9E9E' },
+  // Same height as the search bar beside it — they were 42×auto vs 42×auto
+  // with different vertical padding, which is why the filter looked off-axis.
   filterBtn: {
-    backgroundColor: '#FFF',
+    backgroundColor: 'rgba(255,255,255,0.94)',
     width: 42,
+    height: 42,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',

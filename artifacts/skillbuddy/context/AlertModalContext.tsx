@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { BlurView } from 'expo-blur';
+import GlassBlur from '@/components/ui/GlassBlur';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
@@ -75,7 +75,7 @@ export function AlertModalProvider({ children }: { children: React.ReactNode }) 
           exiting={FadeOut.duration(POPUP_FADE_OUT_MS)}
           style={StyleSheet.absoluteFill}
         >
-          <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
+          <GlassBlur local intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
           <Pressable style={styles.backdrop} onPress={close} />
           <View style={styles.centerWrap} pointerEvents="box-none">
             <Animated.View

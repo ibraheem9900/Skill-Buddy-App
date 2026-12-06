@@ -6,11 +6,10 @@ import {
   Text,
   View,
 } from 'react-native';
-import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context/ThemeContext';
 import PressableScale from '@/components/PressableScale';
-import { ANDROID_BLUR } from '@/components/ui';
+import GlassBlur from '@/components/ui/GlassBlur';
 import {
   HomeTabIcon,
   ServicesTabIcon,
@@ -115,11 +114,10 @@ export default function TabPagerBar({
     >
       {/* Real blur on both platforms, with a translucent fill so the bar keeps
           text contrast over busy content. */}
-      <BlurView
-        intensity={isIOS ? 90 : 65}
+      <GlassBlur
+        intensity={isIOS ? 90 : 85}
         tint={isDark ? 'dark' : 'light'}
         style={StyleSheet.absoluteFill}
-        {...(Platform.OS === 'android' ? ANDROID_BLUR : {})}
       />
       <View
         pointerEvents="none"
@@ -162,6 +160,7 @@ export default function TabPagerBar({
               testID={`tab-${route.name}`}
               onPress={() => jumpTo(route.key)}
               containerStyle={styles.item}
+              style={styles.itemInner}
             >
               <Animated.View
                 style={[
@@ -226,25 +225,31 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
   },
   pill: {
     position: 'absolute',
-    top: 1,
+    top: 0,
     left: 0,
-    height: 28,
+    height: 26,
     width: 44,
-    borderRadius: 14,
+    borderRadius: 13,
   },
   item: {
     flex: 1,
     alignItems: 'center',
-    minHeight: 44,
     justifyContent: 'center',
+    minHeight: 44,
+  },
+  // Full slot width, so a label like "Services" is never clipped to the
+  // 44 px pill and stays centred under its own icon.
+  itemInner: {
+    width: '100%',
+    alignItems: 'center',
   },
   iconBox: {
     width: 44,
-    height: 30,
+    height: 26,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -253,7 +258,7 @@ const styles = StyleSheet.create({
     height: 22,
   },
   labelBox: {
-    height: 14,
+    height: 13,
     marginTop: 2,
     alignItems: 'center',
     justifyContent: 'center',
@@ -262,6 +267,8 @@ const styles = StyleSheet.create({
   label: {
     fontFamily: 'Manrope_500Medium',
     fontSize: 11,
+    lineHeight: 13,
+    textAlign: 'center',
   },
   labelOverlay: {
     position: 'absolute',

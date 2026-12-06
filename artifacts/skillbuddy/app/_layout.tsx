@@ -25,6 +25,8 @@ import { MoneyEventsProvider } from '@/context/MoneyEventsContext';
 import BidResultBanner from '@/components/BidResultBanner';
 import MoneyEventBanner from '@/components/MoneyEventBanner';
 import NavigationLoaderOverlay from '@/components/NavigationLoaderOverlay';
+import GlassBackdrop from '@/components/ui/GlassBackdrop';
+import { GlassTargetProvider } from '@/components/ui/GlassBlur';
 import { LanguageProvider, useLanguage } from '@/context/LanguageContext';
 import { registerSessionReset } from '@/lib/sessionReset';
 
@@ -92,12 +94,16 @@ function RootLayoutNav() {
   return (
     <>
       <RouteGate />
+      {/* One backdrop + ONE blur target for the whole app: every glass surface
+          (cards, sheets, headers, tab bar) frosts this same scenery. Screens
+          paint transparent content so it shows through. */}
+      <GlassTargetProvider backdrop={<GlassBackdrop />}>
       <Stack
         initialRouteName="(auth)"
         screenOptions={{
           headerShown: false,
           animation: 'slide_from_right',
-          contentStyle: { backgroundColor: c.background },
+          contentStyle: { backgroundColor: 'transparent' },
         }}
       >
         <Stack.Screen name="(auth)" />
@@ -158,6 +164,7 @@ function RootLayoutNav() {
           options={{ headerShown: false, animation: 'fade', gestureEnabled: false }}
         />
       </Stack>
+      </GlassTargetProvider>
       <NavigationLoaderOverlay />
       {/* The provider's live bid result, above every screen. Mounted here so it
           survives navigation; it renders nothing unless a result is announced. */}

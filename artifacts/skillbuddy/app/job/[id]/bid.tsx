@@ -548,7 +548,7 @@ export default function PlaceBidScreen() {
   );
 
   const shell = (title: string, body: React.ReactNode) => (
-    <View style={[styles.root, { backgroundColor: c.background, paddingTop: insets.top }]}>
+    <View style={[styles.root, { backgroundColor: 'transparent', paddingTop: insets.top }]}>
       {header(title)}
       {body}
     </View>
@@ -776,7 +776,7 @@ export default function PlaceBidScreen() {
 
   if (jobStatus === 'idle' || jobStatus === 'loading') {
     return (
-      <View style={[styles.root, { backgroundColor: c.background, paddingTop: insets.top }]}>
+      <View style={[styles.root, { backgroundColor: 'transparent', paddingTop: insets.top }]}>
         <BrandedLoader size={44} />
       </View>
     );
@@ -809,7 +809,7 @@ export default function PlaceBidScreen() {
   // in fact has a bid on the job, and only swap it for the card a moment later.
   if (myBid === null) {
     return (
-      <View style={[styles.root, { backgroundColor: c.background, paddingTop: insets.top }]}>
+      <View style={[styles.root, { backgroundColor: 'transparent', paddingTop: insets.top }]}>
         <BrandedLoader size={44} />
       </View>
     );
@@ -1226,7 +1226,7 @@ export default function PlaceBidScreen() {
   /* ------------------------------------------------------------------- form */
 
   return (
-    <View style={[styles.root, { backgroundColor: c.background, paddingTop: insets.top }]}>
+    <View style={[styles.root, { backgroundColor: 'transparent', paddingTop: insets.top }]}>
       {header(t('jobd_bid_screen_title'))}
       {/* FIX (keyboard): edge-to-edge Android does not resize the window; the
           shared aware scroller keeps the focused field above the keyboard. */}
@@ -1331,7 +1331,7 @@ export default function PlaceBidScreen() {
         <View
           style={[
             styles.footer,
-            { backgroundColor: c.background, borderTopColor: c.border, paddingBottom: insets.bottom + 12 },
+            { backgroundColor: 'transparent', borderTopColor: c.border, paddingBottom: insets.bottom + 12 },
           ]}
         >
           {placeNew ? (

@@ -7,5 +7,6 @@ export { ListItem, Chip, Badge } from './ListItem';
 export type { ChipTone } from './ListItem';
 export { default as GlassSheet } from './GlassSheet';
 export { default as GlassBackdrop } from './GlassBackdrop';
+export { default as GlassBlur, GlassTargetProvider, ANDROID_BLUR_METHOD } from './GlassBlur';
 export { useGlass, GLASS_RADIUS, GLASS_BLUR_INTENSITY, ANDROID_BLUR } from './theme';
 export type { GlassTokens } from './theme';

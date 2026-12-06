@@ -6,7 +6,6 @@ import TopTabs from 'expo-router/js-top-tabs';
 import type { MaterialTopTabBarProps } from 'expo-router/js-top-tabs';
 import * as Haptics from 'expo-haptics';
 import { usePathname } from 'expo-router';
-import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import SuspensionGate from '@/components/SuspensionGate';
 import RemindersOverlay from '@/components/RemindersOverlay';
@@ -58,7 +57,6 @@ function NativeTabLayout() {
  * mounting the whole app at launch, so a reveal is never blank.
  */
 function ClassicTabLayout() {
-  const { colors: c } = useTheme();
   const { t } = useLanguage();
   const pathname = usePathname();
   // Seeded from the URL (deep links land on the right tab) and kept up to date
@@ -81,7 +79,9 @@ function ClassicTabLayout() {
           animationEnabled: true,
           lazy: true,
           lazyPreloadDistance: 1,
-          sceneStyle: { backgroundColor: c.background },
+          // Transparent scenes: the app-wide backdrop (GlassTargetProvider in
+          // app/_layout.tsx) is what the tab bar and the cards frost over.
+          sceneStyle: { backgroundColor: 'transparent' },
         }}
       >
         <TopTabs.Screen name="index" options={{ title: t('tab_home') }} />

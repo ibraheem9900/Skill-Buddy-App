@@ -10,7 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { BlurView } from 'expo-blur';
+import GlassBlur from '@/components/ui/GlassBlur';
 import Animated, {
   Easing,
   runOnJS,
@@ -190,11 +190,11 @@ export default function BottomSheet({
           >
             {/* Real blur behind the sheet, with a translucent fill so text
                 contrast holds over whatever is on the screen below. */}
-            <BlurView
+            <GlassBlur
+              local
               intensity={g.blurIntensity}
               tint={g.blurTint}
               style={StyleSheet.absoluteFill}
-              {...g.androidBlur}
             />
             <View
               pointerEvents="none"

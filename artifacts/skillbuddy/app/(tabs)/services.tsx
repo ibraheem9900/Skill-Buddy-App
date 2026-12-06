@@ -223,7 +223,7 @@ function ServicesScreen() {
         t('services_title'));
 
   return (
-    <View style={[styles.root, { backgroundColor: c.background }]}>
+    <View style={[styles.root, { backgroundColor: 'transparent' }]}>
       {/* ── Header (SHARED with the Jobs tab) ──────────────────────────────── */}
       <TabGreenHeader
         title={t('services_title')}

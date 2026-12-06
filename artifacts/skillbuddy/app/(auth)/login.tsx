@@ -14,7 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
+import GlassBlur from '@/components/ui/GlassBlur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
@@ -52,7 +52,6 @@ function validatePassword(pw: string): string | undefined {
 }
 
 /** Android needs an explicit blur method for expo-blur to actually blur. */
-const ANDROID_BLUR = { experimentalBlurMethod: 'dimezisBlurView' } as any;
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
@@ -281,11 +280,10 @@ export default function LoginScreen() {
 
         {/* One glass card: email, password + forgot, sign in. */}
         <Animated.View style={[styles.cardShadow, enterStyle, { shadowColor: c.shadowMd }]}>
-          <BlurView
-            intensity={Platform.OS === 'android' ? 55 : 40}
+          <GlassBlur
+            intensity={Platform.OS === 'android' ? 70 : 40}
             tint={blurTint}
             style={[styles.card, { borderColor: glass.border }]}
-            {...ANDROID_BLUR}
           >
             <View
               pointerEvents="none"
@@ -432,7 +430,7 @@ export default function LoginScreen() {
                 )}
               </PressableScale>
             </View>
-          </BlurView>
+          </GlassBlur>
         </Animated.View>
 
         {/* Divider */}

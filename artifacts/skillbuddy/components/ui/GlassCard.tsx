@@ -7,7 +7,7 @@
  */
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { BlurView } from 'expo-blur';
+import GlassBlur from './GlassBlur';
 import { useColors } from '@/hooks/useColors';
 import { useGlass, GLASS_RADIUS } from './theme';
 
@@ -53,11 +53,10 @@ export default function GlassCard({
   return (
     <View style={[styles.shadow, shadow, style]} testID={testID} accessibilityLabel={accessibilityLabel}>
       {blur ? (
-        <BlurView
+        <GlassBlur
           intensity={g.blurIntensity}
           tint={g.blurTint}
           style={[styles.card, { borderColor: g.border, borderRadius: radius }]}
-          {...g.androidBlur}
         >
           <View
             pointerEvents="none"
@@ -68,7 +67,7 @@ export default function GlassCard({
             style={[styles.highlight, { backgroundColor: g.highlight }]}
           />
           <View style={contentStyle}>{children}</View>
-        </BlurView>
+        </GlassBlur>
       ) : (
         <View
           style={[

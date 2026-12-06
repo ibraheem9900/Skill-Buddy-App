@@ -15,7 +15,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { BlurView } from 'expo-blur';
+import GlassBlur from './GlassBlur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
 import { useGlass, GLASS_RADIUS } from './theme';
@@ -68,11 +68,11 @@ export default function GlassSheet({
             style,
           ]}
         >
-          <BlurView
+          <GlassBlur
+            local
             intensity={g.blurIntensity}
             tint={g.blurTint}
             style={[styles.sheet, { borderColor: g.border }]}
-            {...g.androidBlur}
           >
             <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: g.elevatedFill }]} />
             <View style={[styles.handle, { backgroundColor: c.border }]} />
@@ -82,7 +82,7 @@ export default function GlassSheet({
               </Text>
             ) : null}
             <View style={styles.content}>{children}</View>
-          </BlurView>
+          </GlassBlur>
         </View>
       </View>
     </Modal>

@@ -11,6 +11,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import { useRole } from '@/context/RoleContext';
 import LogoImage from '@/components/LogoImage';
+import GlassBlur from '@/components/ui/GlassBlur';
 import useProfilePictureUpload from '@/hooks/useProfilePictureUpload';
 import useClientProfile, { formatAmountSpent } from '@/hooks/useClientProfile';
 import useProviderDashboard from '@/hooks/useProviderDashboard';
@@ -349,12 +350,21 @@ function ProfileScreen() {
 
   return (
     <ScrollView
-      style={[styles.root, { backgroundColor: c.background }]}
+      style={[styles.root, { backgroundColor: 'transparent' }]}
       contentContainerStyle={{ paddingBottom: TAB_HEIGHT + insets.bottom + 20 }}
       showsVerticalScrollIndicator={false}
     >
       {/* Profile Header */}
-      <View style={[styles.profileHeader, { backgroundColor: c.headerBg, paddingTop: insets.top + 12 }]}>
+      <View
+        style={[
+          styles.profileHeader,
+          {
+            backgroundColor: theme === 'dark' ? 'rgba(12, 17, 17, 0.86)' : 'rgba(43, 121, 92, 0.92)',
+            paddingTop: insets.top + 12,
+          },
+        ]}
+      >
+        <GlassBlur intensity={70} tint={theme === 'dark' ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
         {/* Logo mark + theme toggle row — real brand asset, consistent small size with Home header */}
         <View style={styles.headerTopRow}>
           <LogoImage variant="white" height={30} />

@@ -8,6 +8,7 @@ import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import type { ChatThread } from '@/types';
 import EmptyState from '@/components/EmptyState';
+import GlassBlur from '@/components/ui/GlassBlur';
 import { withTabPagerPage } from '@/components/tabBar/TabPagerPage';
 
 // No chat backend exists yet (the live API exposes no chat/threads/messages
@@ -18,13 +19,14 @@ const CHAT_THREADS: ChatThread[] = [];
 function InboxScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { colors: c } = useTheme();
+  const { colors: c, theme } = useTheme();
   const { t } = useLanguage();
   const TAB_HEIGHT = Platform.OS === 'web' ? 84 : 60;
 
   return (
-    <View style={[styles.root, { backgroundColor: c.surface, paddingTop: insets.top }]}>
-      <View style={[styles.header, { backgroundColor: c.surface, borderBottomColor: c.border }]}>
+    <View style={[styles.root, { paddingTop: insets.top }]}>
+      <View style={[styles.header, { borderBottomColor: c.border }]}>
+        <GlassBlur intensity={60} tint={theme === 'dark' ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
         <Text style={[styles.title, { color: c.text }]}>{t('inbox_messages')}</Text>
         <TouchableOpacity style={[styles.headerBtn, { backgroundColor: c.primaryLight }]}>
           <Feather name="edit" size={18} color={c.primary} />
@@ -46,7 +48,7 @@ function InboxScreen() {
         renderItem={({ item, index }) => (
           <Animated.View entering={FadeInDown.delay(index * 60).duration(350)}>
             <TouchableOpacity
-              style={[styles.threadItem, { backgroundColor: c.surface }]}
+              style={styles.threadItem}
               onPress={() => router.push(`/chat/${item.id}` as any)}
               activeOpacity={0.75}
             >

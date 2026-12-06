@@ -8,11 +8,15 @@
 import { Platform } from 'react-native';
 import { useTheme } from '@/context/ThemeContext';
 
-/** expo-blur only blurs on Android when a blur method is named explicitly. */
-export const ANDROID_BLUR = { experimentalBlurMethod: 'dimezisBlurView' } as const;
+/**
+ * expo-blur 57 blurs on Android only with BOTH a `blurMethod` and a
+ * `blurTarget` ref (see components/ui/GlassBlur.tsx). `experimentalBlurMethod`
+ * is deprecated and logs a warning, so it is no longer used.
+ */
+export const ANDROID_BLUR = { blurMethod: 'dimezisBlurViewSdk31Plus' } as const;
 
 export const GLASS_RADIUS = 22;
-export const GLASS_BLUR_INTENSITY = Platform.OS === 'android' ? 55 : 40;
+export const GLASS_BLUR_INTENSITY = Platform.OS === 'android' ? 70 : 40;
 
 interface GlassPalette {
   cardFill: string;
@@ -38,8 +42,8 @@ const LIGHT: GlassPalette = {
   field: 'rgba(255, 255, 255, 0.68)',
   fieldBorder: 'rgba(43, 121, 92, 0.16)',
   social: 'rgba(255, 255, 255, 0.8)',
-  gradient: ['#EAF7F0', '#F8F8F8', '#DFF1E8'],
-  blobs: ['rgba(43, 121, 92, 0.22)', 'rgba(77, 191, 173, 0.24)', 'rgba(224, 249, 237, 0.9)'],
+  gradient: ['#DCF0E6', '#F7F9F8', '#CDE9DE'],
+  blobs: ['rgba(43, 121, 92, 0.32)', 'rgba(77, 191, 173, 0.34)', 'rgba(224, 249, 237, 0.95)'],
 };
 
 const DARK: GlassPalette = {
@@ -52,7 +56,7 @@ const DARK: GlassPalette = {
   fieldBorder: 'rgba(255, 255, 255, 0.14)',
   social: 'rgba(255, 255, 255, 0.08)',
   gradient: ['#05090A', '#0A0D0D', '#0C1713'],
-  blobs: ['rgba(43, 121, 92, 0.28)', 'rgba(77, 191, 173, 0.18)', 'rgba(224, 249, 237, 0.06)'],
+  blobs: ['rgba(43, 121, 92, 0.38)', 'rgba(77, 191, 173, 0.26)', 'rgba(224, 249, 237, 0.08)'],
 };
 
 export interface GlassTokens extends GlassPalette {

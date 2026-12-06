@@ -45,9 +45,11 @@ const colors = {
     text: '#1A1A1A',
     tint: palette.primary,
     background: '#F8F8F8',
-    surface: '#FFFFFF',
+    // Translucent surfaces: cards read as glass over the shared backdrop
+    // painted by GlassTargetProvider (components/ui/GlassBlur.tsx).
+    surface: 'rgba(255, 255, 255, 0.72)',
     foreground: '#1A1A1A',
-    card: '#FFFFFF',
+    card: 'rgba(255, 255, 255, 0.70)',
     cardForeground: '#1A1A1A',
     primary: palette.primary,
     primaryForeground: '#FFFFFF',
@@ -55,7 +57,7 @@ const colors = {
     primaryDark: palette.primaryDark,
     secondary: '#F5F5F5',
     secondaryForeground: '#1A1A1A',
-    muted: '#F5F5F5',
+    muted: 'rgba(245, 245, 245, 0.70)',
     mutedForeground: '#737373',
     // A slightly darker grey for the summary/info labels — the plain muted
     // grey read too light on Job Details (token, not a hardcoded color on
@@ -66,7 +68,7 @@ const colors = {
     destructive: palette.destructive,
     destructiveForeground: palette.destructiveForeground,
     border: '#E8E8E8',
-    input: '#F5F5F5',
+    input: 'rgba(245, 245, 245, 0.85)',
     rating: palette.rating,
     // URGENT → the web's amber (see palette.urgent*). NOT red: red is reserved
     // for Expired / Cancelled / Cancel Job, which read destructive/destructiveLight.
@@ -105,9 +107,10 @@ const colors = {
     text: '#EDF2F2',
     tint: '#4DBFAD',
     background: '#0A0D0D', // near-black (web: ~#0A0D0D)
-    surface: '#101414',
+    surface: 'rgba(16, 20, 20, 0.72)',
     foreground: '#EDF2F2',
-    card: '#151A1A', // dark charcoal-navy (NOT green-tinted)
+    // Translucent so the backdrop's green glow shows through the card.
+    card: 'rgba(21, 26, 26, 0.70)', // dark charcoal-navy (NOT green-tinted)
     cardForeground: '#EDF2F2',
     // Green accent — slightly brighter so it pops on dark surfaces
     primary: '#4DBFAD',
@@ -118,7 +121,7 @@ const colors = {
     primaryDark: '#2E9E7A',
     secondary: '#131818',
     secondaryForeground: '#EDF2F2',
-    muted: '#131818',
+    muted: 'rgba(19, 24, 24, 0.70)',
     mutedForeground: '#7E8C8C',
     mutedStrong: '#AEBBBB',
     accent: 'rgba(77, 191, 173, 0.12)',

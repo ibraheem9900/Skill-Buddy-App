@@ -397,7 +397,7 @@ function JobsScreen() {
   };
 
   return (
-    <View style={[styles.root, { backgroundColor: c.background }]}>
+    <View style={[styles.root, { backgroundColor: 'transparent' }]}>
       {/* ── SHARED green header — the same surface the Services tab uses ──── */}
       <TabGreenHeader
         title={t('jobs_title')}
@@ -445,7 +445,7 @@ function JobsScreen() {
                 return (
                   <TouchableOpacity
                     key={key}
-                    style={[styles.chip, { backgroundColor: active ? c.primary : c.muted }]}
+                    style={[styles.chip, { backgroundColor: active ? c.primary : c.card }]}
                     onPress={() => setProviderTab(key)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
@@ -484,7 +484,7 @@ function JobsScreen() {
                 return (
                   <TouchableOpacity
                     key={key}
-                    style={[styles.chip, { backgroundColor: active ? c.primary : c.muted }]}
+                    style={[styles.chip, { backgroundColor: active ? c.primary : c.card }]}
                     onPress={() => setClientView(key)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
@@ -557,7 +557,7 @@ function JobsScreen() {
                       return (
                         <TouchableOpacity
                           key={key}
-                          style={[styles.chip, { backgroundColor: active ? c.primary : c.muted }]}
+                          style={[styles.chip, { backgroundColor: active ? c.primary : c.card }]}
                           onPress={() => setHistoryFilter(key)}
                           accessibilityRole="button"
                           accessibilityState={{ selected: active }}
