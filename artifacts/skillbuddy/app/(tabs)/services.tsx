@@ -29,7 +29,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useTheme } from '@/context/ThemeContext';
@@ -60,7 +60,10 @@ function ServicesScreen() {
   const [pulling, setPulling] = useState(false);
   /** True while a Try Again tap is running — the button shows a spinner. */
   const [retrying, setRetrying] = useState(false);
-  const { filters, activeCount } = useServiceFilters();
+  const { filters, activeCount, setFilters } = useServiceFilters();
+  /** Latest filters, readable from callbacks that must not re-run on change. */
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
 
   // FIX (search): the typed text filters the list only after the user pauses
   // typing for ~300 ms. The input itself updates instantly, so typed characters
@@ -152,6 +155,38 @@ function ServicesScreen() {
     if (filters.categoryId) setSelectedCatId(filters.categoryId);
   }, [filters.categoryId]);
 
+  // ── Category arriving from another screen (Task 4) ───────────────────────
+  // Home / the categories grid / search send `categoryId` + a `ts` nonce to
+  // THIS tab instead of opening a standalone category page. Applying on focus
+  // (not mount) covers the "Services is already mounted" case; the nonce makes
+  // a repeat tap of the same category re-apply after the user cleared it.
+  const navParams = useLocalSearchParams<{ categoryId?: string; ts?: string }>();
+  const appliedNavKey = useRef<string | null>(null);
+  useFocusEffect(
+    React.useCallback(() => {
+      if (!navParams.categoryId) return;
+      const key = `${navParams.categoryId}:${navParams.ts ?? ''}`;
+      if (appliedNavKey.current === key) return;
+      appliedNavKey.current = key;
+      const id = String(navParams.categoryId);
+      setSelectedCatId(id);
+      setFilters({ ...filtersRef.current, categoryId: id === ALL_ID ? null : id });
+      Keyboard.dismiss();
+    }, [navParams.categoryId, navParams.ts]) // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  // Scroll the selected chip into view (the row is horizontal).
+  const chipsScrollRef = useRef<ScrollView>(null);
+  const chipX = useRef<Record<string, number>>({});
+  useEffect(() => {
+    const x = chipX.current[selectedCatId];
+    if (x == null) return;
+    const timer = setTimeout(() => {
+      chipsScrollRef.current?.scrollTo({ x: Math.max(0, x - 16), animated: true });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [selectedCatId]);
+
   // Live-filter services by search query AND the bottom-sheet filters
   // (price range, minimum rating) — applied to the SERVER-backed list only.
 
@@ -205,11 +240,6 @@ function ServicesScreen() {
     !!filters.minRating && !catalogEmpty && !catalogError && !firstLoad;
   const resultCount = filteredServer.length;
 
-  const handleCategoryPress = (id: string) => {
-    setSelectedCatId((prev) => (prev === id ? ALL_ID : id));
-    Keyboard.dismiss();
-  };
-
   const clearSearch = () => {
     setSearchText('');
     setQuery('');
@@ -262,6 +292,7 @@ function ServicesScreen() {
           </View>
 
           <ScrollView
+            ref={chipsScrollRef}
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
@@ -276,7 +307,12 @@ function ServicesScreen() {
                   borderColor: selectedCatId === ALL_ID ? c.primary : c.border,
                 },
               ]}
-              onPress={() => { setSelectedCatId(ALL_ID); Keyboard.dismiss(); }}
+              onLayout={(e) => { chipX.current[ALL_ID] = e.nativeEvent.layout.x; }}
+              onPress={() => {
+                setSelectedCatId(ALL_ID);
+                setFilters({ ...filters, categoryId: null });
+                Keyboard.dismiss();
+              }}
               activeOpacity={0.8}
             >
               <Feather
@@ -302,7 +338,13 @@ function ServicesScreen() {
                       borderColor: active ? c.primary : c.border,
                     },
                   ]}
-                  onPress={() => handleCategoryPress(id)}
+                  onLayout={(e) => { chipX.current[id] = e.nativeEvent.layout.x; }}
+                  onPress={() => {
+                    const next = selectedCatId === id ? ALL_ID : id;
+                    setSelectedCatId(next);
+                    setFilters({ ...filters, categoryId: next === ALL_ID ? null : next });
+                    Keyboard.dismiss();
+                  }}
                   activeOpacity={0.8}
                 >
                   <MaterialCommunityIcons

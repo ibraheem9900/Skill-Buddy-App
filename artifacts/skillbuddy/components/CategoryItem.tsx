@@ -30,7 +30,14 @@ export default function CategoryItem({ category, size = 'md' }: Props) {
       activeOpacity={1}
       onPressIn={() => { scale.value = withSpring(0.9); }}
       onPressOut={() => { scale.value = withSpring(1); }}
-      onPress={() => router.push(`/category/${category.id}` as any)}
+      // Task 4: a category applies the Services filter — it no longer opens a
+      // standalone page. The nonce re-applies on every navigation.
+      onPress={() =>
+        router.navigate({
+          pathname: '/(tabs)/services',
+          params: { categoryId: String(category.id), ts: String(Date.now()) },
+        } as any)
+      }
     >
       <Animated.View
         style={[

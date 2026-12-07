@@ -551,9 +551,9 @@ const lt = {
   filter_available_date: 'Prieinama data',
   filter_today: 'Šiandien',
   filter_rating_45: '4,5 ir daugiau',
-  filter_rating_40: '4,0 – 4,5',
-  filter_rating_35: '3,5 – 4,0',
-  filter_rating_30: '3,0 – 3,5',
+  filter_rating_40: '4,0 ir daugiau',
+  filter_rating_35: '3,5 ir daugiau',
+  filter_rating_30: '3,0 ir daugiau',
 
   search_placeholder_full: 'Ieškoti paslaugų, kategorijų…',
   search_category_label: 'Kategorija',

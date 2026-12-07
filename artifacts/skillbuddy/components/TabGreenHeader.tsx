@@ -11,16 +11,13 @@
  * Children beyond the fixed slots (title row / search row) are deliberately
  * not supported — the header's job is to look identical wherever it is used.
  */
-import React, { useCallback, useState, type ReactNode, type RefObject } from 'react';
+import React, { type ReactNode, type RefObject } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import PressableScale from '@/components/PressableScale';
-import { useGlass } from '@/components/ui';
-import GlassBlur from '@/components/ui/GlassBlur';
+import GreenGlassHeader from '@/components/GreenGlassHeader';
 
 export interface HeaderSearchProps {
   value: string;
@@ -59,36 +56,13 @@ export default function TabGreenHeader({
 }: Props) {
   const insets = useSafeAreaInsets();
   const { colors: c, theme } = useTheme();
-  const g = useGlass();
-
-  const [focused, setFocused] = useState(false);
-  useFocusEffect(
-    useCallback(() => {
-      setFocused(true);
-      return () => setFocused(false);
-    }, [])
-  );
+  const isDark = theme === 'dark';
 
   const titleRow = right != null || !!subtitle;
 
   return (
-    <>
-      {focused ? <StatusBar style="light" /> : null}
-      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
-        {/* Blurred brand-green glass so the header reads as one surface with
-            the rest of the app. */}
-        <GlassBlur intensity={70} tint={g.blurTint} style={StyleSheet.absoluteFill} />
-        <View
-          pointerEvents="none"
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              backgroundColor:
-                theme === 'dark' ? 'rgba(12, 17, 17, 0.82)' : 'rgba(43, 121, 92, 0.86)',
-            },
-          ]}
-        />
-        {titleRow ? (
+    <GreenGlassHeader style={[styles.header, { paddingTop: insets.top + 10 }]}>
+      {titleRow ? (
           <View style={styles.titleRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.title} numberOfLines={1}>
@@ -136,32 +110,44 @@ export default function TabGreenHeader({
             </View>
             {filter ? (
               <PressableScale
-                containerStyle={styles.filterBtn}
+                containerStyle={[
+                  styles.filterBtn,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(255,255,255,0.18)'
+                      : 'rgba(255,255,255,0.94)',
+                    borderColor: isDark ? 'rgba(255,255,255,0.38)' : 'rgba(255,255,255,0.94)',
+                  },
+                ]}
+                // The icon used to sit inside a `flex: 1` child of an unsized
+                // Animated.View, which collapses to 0x0 — that is why the
+                // filter glyph was invisible on Services and Jobs but fine on
+                // Home (which never used PressableScale).
+                style={styles.filterBtnFill}
                 onPress={filter.onPress}
                 accessibilityRole="button"
                 accessibilityLabel={filter.label}
               >
-                <View style={styles.filterBtnInner}>
-                  <Feather name="sliders" size={16} color={c.primary} />
-                  {filter.count != null && filter.count > 0 ? (
-                    <View
-                      style={[
-                        styles.filterBadge,
-                        // Same ring the Services header always had (white surface),
-                        // so extracting the component did not restyle that tab.
-                        { backgroundColor: c.destructive, borderColor: '#FFFFFF' },
-                      ]}
-                    >
-                      <Text style={styles.filterBadgeText}>{filter.count}</Text>
-                    </View>
-                  ) : null}
-                </View>
+                <Feather
+                  name="sliders"
+                  size={16}
+                  color={isDark ? '#FFFFFF' : c.primary}
+                />
+                {filter.count != null && filter.count > 0 ? (
+                  <View
+                    style={[
+                      styles.filterBadge,
+                      { backgroundColor: c.destructive, borderColor: '#FFFFFF' },
+                    ]}
+                  >
+                    <Text style={styles.filterBadgeText}>{filter.count}</Text>
+                  </View>
+                ) : null}
               </PressableScale>
             ) : null}
           </View>
         ) : null}
-      </View>
-    </>
+    </GreenGlassHeader>
   );
 }
 
@@ -169,10 +155,7 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 16,
     paddingBottom: 14,
-    borderBottomLeftRadius: 22,
-    borderBottomRightRadius: 22,
     gap: 10,
-    overflow: 'hidden',
   },
   titleRow: {
     flexDirection: 'row',
@@ -227,18 +210,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   filterBtn: {
-    backgroundColor: 'rgba(255,255,255,0.94)',
     width: 44,
     // Exactly as tall as the search bar (8 + 24 + 8), so the two line up.
     height: 40,
     borderRadius: 12,
-    position: 'relative',
+    borderWidth: 1,
   },
-  filterBtnInner: {
-    flex: 1,
+  filterBtnFill: {
     width: '100%',
+    height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
   },
   filterBadge: {
     position: 'absolute',

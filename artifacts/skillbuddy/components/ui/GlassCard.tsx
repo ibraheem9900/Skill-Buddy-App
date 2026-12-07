@@ -1,22 +1,29 @@
 /**
- * GlassCard — the app's card surface.
+ * GlassCard — the app's ONE card surface (misleading name kept so every
+ * existing call site and test keeps working).
  *
- * `variant="surface"` (default) is the one card per screen that sits on real
- * blur. Lists inside a screen must use `flat` (translucent fill, border and
- * shadow, no BlurView) so a long list never pays for per-row blur on Android.
+ * Cards are NOT glass: an OPAQUE theme surface, one thin 1px border in the
+ * theme-appropriate soft colour, the shared CARD_RADIUS and a light shadow.
+ *
+ * WHY (Android rendering bug this fixes): a semi-transparent background under
+ * `elevation` makes Android draw the shadow BEHIND the card, so the translucent
+ * fill shows a grey ring around the edges and any nested view with a different
+ * radius reads as a sharp-cornered rectangle inside the rounded card. Opaque
+ * fill + matching radius on the ONE container + `overflow: 'hidden'` removes
+ * both artefacts. There is deliberately no inner coloured layer per card, so
+ * nothing can bleed past the corner.
  */
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import GlassBlur from './GlassBlur';
 import { useColors } from '@/hooks/useColors';
-import { useGlass, GLASS_RADIUS } from './theme';
+import { CARD_RADIUS } from './theme';
 
 export type GlassVariant = 'surface' | 'elevated' | 'flat';
 
 interface Props {
   children: React.ReactNode;
   variant?: GlassVariant;
-  /** Real blur. Off by default for rows; pass true for headers/heroes/sheets. */
+  /** Kept for API compatibility; cards never blur. */
   blur?: boolean;
   style?: StyleProp<ViewStyle>;
   contentStyle?: StyleProp<ViewStyle>;
@@ -27,68 +34,45 @@ interface Props {
 export default function GlassCard({
   children,
   variant = 'surface',
-  blur = false,
   style,
   contentStyle,
   testID,
   accessibilityLabel,
 }: Props) {
-  const g = useGlass();
   const c = useColors();
 
-  const fill =
-    variant === 'elevated' ? g.elevatedFill : variant === 'flat' ? g.flatFill : g.cardFill;
-  const radius = GLASS_RADIUS;
+  const elevated = variant === 'elevated';
   const shadow =
     variant === 'flat'
       ? undefined
       : {
           shadowColor: c.shadowMd,
           shadowOpacity: 1,
-          shadowRadius: variant === 'elevated' ? 16 : 12,
-          shadowOffset: { width: 0, height: variant === 'elevated' ? 8 : 5 },
-          elevation: variant === 'elevated' ? 6 : 3,
+          shadowRadius: elevated ? 12 : 8,
+          shadowOffset: { width: 0, height: elevated ? 6 : 3 },
+          elevation: elevated ? 5 : 2,
         };
 
   return (
-    <View style={[styles.shadow, shadow, style]} testID={testID} accessibilityLabel={accessibilityLabel}>
-      {blur ? (
-        <GlassBlur
-          intensity={g.blurIntensity}
-          tint={g.blurTint}
-          style={[styles.card, { borderColor: g.border, borderRadius: radius }]}
-        >
-          <View
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFill, { backgroundColor: fill }]}
-          />
-          <View
-            pointerEvents="none"
-            style={[styles.highlight, { backgroundColor: g.highlight }]}
-          />
-          <View style={contentStyle}>{children}</View>
-        </GlassBlur>
-      ) : (
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: fill,
-              borderColor: g.border,
-              borderRadius: radius,
-            },
-            contentStyle,
-          ]}
-        >
-          {children}
-        </View>
-      )}
+    <View
+      testID={testID}
+      accessibilityLabel={accessibilityLabel}
+      style={[
+        styles.card,
+        { backgroundColor: c.card, borderColor: c.border, borderRadius: CARD_RADIUS },
+        shadow,
+        style,
+      ]}
+    >
+      <View style={contentStyle}>{children}</View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  shadow: { borderRadius: GLASS_RADIUS },
-  card: { borderWidth: 1, overflow: 'hidden' },
-  highlight: { position: 'absolute', top: 0, left: 0, right: 0, height: 1, opacity: 0.9 },
+  card: {
+    borderWidth: 1,
+    borderRadius: CARD_RADIUS,
+    overflow: 'hidden',
+  },
 });

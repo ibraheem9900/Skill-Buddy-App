@@ -16,6 +16,11 @@ import { useTheme } from '@/context/ThemeContext';
 export const ANDROID_BLUR = { blurMethod: 'dimezisBlurViewSdk31Plus' } as const;
 
 export const GLASS_RADIUS = 22;
+/**
+ * The ONE card radius, app-wide (16). Cards are opaque surfaces with a 1px
+ * border and a light shadow — see components/ui/GlassCard.tsx.
+ */
+export const CARD_RADIUS = 16;
 export const GLASS_BLUR_INTENSITY = Platform.OS === 'android' ? 70 : 40;
 
 interface GlassPalette {

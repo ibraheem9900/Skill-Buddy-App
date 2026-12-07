@@ -551,9 +551,9 @@ const lv = {
   filter_available_date: 'Pieejamais datums',
   filter_today: 'Šodien',
   filter_rating_45: '4,5 un vairāk',
-  filter_rating_40: '4,0 – 4,5',
-  filter_rating_35: '3,5 – 4,0',
-  filter_rating_30: '3,0 – 3,5',
+  filter_rating_40: '4,0 un vairāk',
+  filter_rating_35: '3,5 un vairāk',
+  filter_rating_30: '3,0 un vairāk',
 
   search_placeholder_full: 'Meklēt pakalpojumus, kategorijas…',
   search_category_label: 'Kategorija',

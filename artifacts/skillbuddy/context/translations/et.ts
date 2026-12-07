@@ -551,9 +551,9 @@ const et = {
   filter_available_date: 'Vaba kuupäev',
   filter_today: 'Täna',
   filter_rating_45: '4,5 ja rohkem',
-  filter_rating_40: '4,0 – 4,5',
-  filter_rating_35: '3,5 – 4,0',
-  filter_rating_30: '3,0 – 3,5',
+  filter_rating_40: '4,0 ja rohkem',
+  filter_rating_35: '3,5 ja rohkem',
+  filter_rating_30: '3,0 ja rohkem',
 
   search_placeholder_full: 'Otsi teenuseid, kategooriaid…',
   search_category_label: 'Kategooria',

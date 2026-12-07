@@ -551,9 +551,9 @@ const de = {
   filter_available_date: 'Verfügbares Datum',
   filter_today: 'Heute',
   filter_rating_45: '4,5 und mehr',
-  filter_rating_40: '4,0 – 4,5',
-  filter_rating_35: '3,5 – 4,0',
-  filter_rating_30: '3,0 – 3,5',
+  filter_rating_40: '4,0 und mehr',
+  filter_rating_35: '3,5 und mehr',
+  filter_rating_30: '3,0 und mehr',
 
   search_placeholder_full: 'Dienste, Kategorien suchen…',
   search_category_label: 'Kategorie',

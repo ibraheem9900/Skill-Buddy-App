@@ -3,7 +3,7 @@
  * The top area is a dimmed backdrop (tapping it dismisses).
  * The bottom panel slides up with rounded top corners, drag-to-dismiss, and real filter state.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dimensions,
   PanResponder,
@@ -22,6 +22,8 @@ import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useServiceFilters, DEFAULT_FILTERS } from '@/context/FilterContext';
 import useCategories from '@/hooks/useCategories';
+import useServices from '@/hooks/useServices';
+import { parseServicePrice } from '@/lib/servicePrice';
 import RangeSlider from '@/components/RangeSlider';
 import { formatEuroAmount } from '@/lib/pricePoints';
 
@@ -78,6 +80,47 @@ export default function FilterScreen() {
   const [minPrice, setMinPrice] = useState(filters.minPrice);
   const [maxPrice, setMaxPrice] = useState(filters.maxPrice);
 
+  // ── Real price bounds ──────────────────────────────────────────────────────
+  // The slider used to run on hard-coded 0–400 bounds, so Min and Max could
+  // both read the same value and neither reflected the catalog. The bounds now
+  // come from the prices of the services ACTUALLY loaded by the Services tab
+  // (same session-cached hook, so this costs no extra request).
+  const { services, load: loadServices } = useServices();
+  useEffect(() => {
+    void loadServices();
+  }, [loadServices]);
+
+  const priceBounds = useMemo(() => {
+    const values = (services ?? [])
+      .map((s) => parseServicePrice(s.price_from))
+      .filter((n): n is number => n != null && Number.isFinite(n) && n > 0);
+    if (values.length === 0) return { min: 0, max: 400 };
+    return {
+      min: Math.floor(Math.min(...values)),
+      max: Math.max(Math.ceil(Math.max(...values)), Math.floor(Math.min(...values)) + 1),
+    };
+  }, [services]);
+
+  // With an untouched default range, show the catalog's real endpoints.
+  const boundsApplied = useRef(false);
+  useEffect(() => {
+    if (boundsApplied.current) return;
+    if (!services || services.length === 0) return;
+    boundsApplied.current = true;
+    if (
+      filters.minPrice === DEFAULT_FILTERS.minPrice &&
+      filters.maxPrice === DEFAULT_FILTERS.maxPrice
+    ) {
+      setMinPrice(priceBounds.min);
+      setMaxPrice(priceBounds.max);
+    }
+  }, [services, priceBounds.min, priceBounds.max, filters.minPrice, filters.maxPrice]);
+
+  // Never hand the slider a value outside its own range (the defaults 20/200
+  // used to sit outside a cheap catalog, which put both thumbs in one spot).
+  const lo = Math.min(Math.max(minPrice, priceBounds.min), priceBounds.max);
+  const hi = Math.max(Math.min(maxPrice, priceBounds.max), lo);
+
   const catTabs = [ALL, ...(serverCategories ?? []).slice(0, 6).map((cat) => String(cat.id))];
 
   // ── Drag-to-dismiss ───────────────────────────────────────────────────────
@@ -106,8 +149,8 @@ export default function FilterScreen() {
     setSelectedCat(ALL);
     setSelectedRating(null);
     setSelectedDate(null);
-    setMinPrice(DEFAULT_FILTERS.minPrice);
-    setMaxPrice(DEFAULT_FILTERS.maxPrice);
+    setMinPrice(priceBounds.min);
+    setMaxPrice(priceBounds.max);
     resetContextFilters();
   };
 
@@ -115,8 +158,8 @@ export default function FilterScreen() {
     const categoryId = selectedCat === ALL ? null : selectedCat;
     setFilters({
       categoryId,
-      minPrice,
-      maxPrice,
+      minPrice: lo,
+      maxPrice: hi,
       minRating: selectedRating,
       date: selectedDate,
     });
@@ -134,7 +177,15 @@ export default function FilterScreen() {
       <Animated.View
         style={[
           styles.sheet,
-          { backgroundColor: c.card, paddingBottom: insets.bottom + 16, transform: [{ translateY }] },
+          {
+            // OPAQUE theme surface: nothing from the list (or the tab bar)
+            // behind this sheet may show through it.
+            backgroundColor: c.surface,
+            borderTopWidth: 1,
+            borderTopColor: c.border,
+            paddingBottom: insets.bottom + 16,
+            transform: [{ translateY }],
+          },
         ]}
       >
         {/* Drag handle */}
@@ -189,42 +240,58 @@ export default function FilterScreen() {
             </TouchableOpacity>
           )}
 
-          {/* Price Range */}
+          {/* Price Range — Min and Max boxes on their own row (both always
+              fit), slider full width underneath. Bounds come from the loaded
+              services, not a hard-coded 0–400. */}
           <Text style={[styles.sectionLabel, { color: c.text }]}>{t('filter_price_range')}</Text>
-          <View style={styles.priceRow}>
-            <View style={[styles.priceBox, { borderColor: c.border, backgroundColor: c.muted }]}>
-              <Text style={[styles.priceBoxLabel, { color: c.mutedForeground }]}>{t('filter_min')}</Text>
-              <Text style={[styles.priceBoxValue, { color: c.text }]}>
-                {formatEuroAmount(minPrice)}
-              </Text>
+          <View style={styles.priceBlock}>
+            <View style={styles.priceRow}>
+              <View style={[styles.priceBox, { borderColor: c.border, backgroundColor: c.muted }]}>
+                <Text style={[styles.priceBoxLabel, { color: c.mutedForeground }]}>
+                  {t('filter_min')}
+                </Text>
+                <Text style={[styles.priceBoxValue, { color: c.text }]}>
+                  {formatEuroAmount(lo)}
+                </Text>
+              </View>
+              <View style={[styles.priceBox, { borderColor: c.border, backgroundColor: c.muted }]}>
+                <Text style={[styles.priceBoxLabel, { color: c.mutedForeground }]}>
+                  {t('filter_max')}
+                </Text>
+                <Text style={[styles.priceBoxValue, { color: c.text }]}>
+                  {formatEuroAmount(hi)}
+                </Text>
+              </View>
             </View>
             <RangeSlider
-              min={0}
-              max={400}
-              valueMin={minPrice}
-              valueMax={maxPrice}
-              onChange={(lo, hi) => {
-                setMinPrice(lo);
-                setMaxPrice(hi);
+              min={priceBounds.min}
+              max={priceBounds.max}
+              valueMin={lo}
+              valueMax={hi}
+              onChange={(nextLo, nextHi) => {
+                setMinPrice(nextLo);
+                setMaxPrice(nextHi);
               }}
             />
-            <View style={[styles.priceBox, { borderColor: c.border, backgroundColor: c.muted }]}>
-              <Text style={[styles.priceBoxLabel, { color: c.mutedForeground }]}>{t('filter_max')}</Text>
-              <Text style={[styles.priceBoxValue, { color: c.text }]}>
-                {formatEuroAmount(maxPrice)}
-              </Text>
-            </View>
           </View>
 
           {/* Reviews */}
           <Text style={[styles.sectionLabel, { color: c.text }]}>{t('filter_min_rating')}</Text>
           <View style={{ paddingHorizontal: 20, gap: 12 }}>
-            {RATINGS.map((r) => (
+            {RATINGS.map((r) => {
+              const selected = selectedRating === r.stars;
+              return (
               <TouchableOpacity
                 key={r.stars}
-                style={styles.ratingRow}
-                onPress={() => setSelectedRating(selectedRating === r.stars ? null : r.stars)}
+                style={[
+                  styles.ratingRow,
+                  { borderColor: selected ? c.primary : 'transparent' },
+                  selected && { backgroundColor: c.primaryLight },
+                ]}
+                onPress={() => setSelectedRating(selected ? null : r.stars)}
                 activeOpacity={0.7}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
               >
                 <View style={styles.starsRow}>
                   {[1, 2, 3, 4, 5].map((i) => (
@@ -235,16 +302,16 @@ export default function FilterScreen() {
                 <View
                   style={[
                     styles.radio,
-                    { borderColor: c.border },
-                    selectedRating === r.stars && { borderColor: c.primary },
+                    { borderColor: selected ? c.primary : c.border },
                   ]}
                 >
-                  {selectedRating === r.stars && (
+                  {selected && (
                     <View style={[styles.radioFill, { backgroundColor: c.primary }]} />
                   )}
                 </View>
               </TouchableOpacity>
-            ))}
+              );
+            })}
           </View>
 
           {/* Available Date */}
@@ -359,25 +426,33 @@ const styles = StyleSheet.create({
   },
   catErrorText: { flex: 1, fontFamily: 'Manrope_400Regular', fontSize: 12 },
   catErrorRetry: { fontFamily: 'Manrope_600SemiBold', fontSize: 12 },
+  priceBlock: { paddingHorizontal: 20, gap: 14 },
   priceRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
     gap: 10,
   },
   priceBox: {
+    flex: 1,
     borderWidth: 1,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
     alignItems: 'center',
-    minWidth: 62,
   },
   priceBoxLabel: { fontFamily: 'Manrope_400Regular', fontSize: 10 },
   priceBoxValue: { fontFamily: 'Manrope_700Bold', fontSize: 14 },
   sliderTrack: { flex: 1, height: 4, borderRadius: 2 },
   sliderFill: { position: 'absolute', left: '10%', right: '10%', height: '100%', borderRadius: 2 },
-  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  ratingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
   starsRow: { flexDirection: 'row', gap: 2 },
   ratingLabel: { flex: 1, fontFamily: 'Manrope_400Regular', fontSize: 14 },
   radio: {

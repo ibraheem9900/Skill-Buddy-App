@@ -36,7 +36,16 @@ export default function ServerCategoryTile({
     <TouchableOpacity
       style={styles.tile}
       activeOpacity={0.85}
-      onPress={onPress ?? (() => router.push(`/category/${category.id}` as any))}
+      onPress={
+        onPress ??
+        // Task 4: open the Services TAB with this category applied (no
+        // standalone category page). The nonce re-applies the filter.
+        (() =>
+          router.navigate({
+            pathname: '/(tabs)/services',
+            params: { categoryId: String(category.id), ts: String(Date.now()) },
+          } as any))
+      }
       accessibilityLabel={category.description ? `${label}. ${category.description}` : label}
     >
       <View style={[styles.tileCircle, { backgroundColor: c.muted }]}>

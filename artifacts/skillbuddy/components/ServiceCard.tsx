@@ -6,7 +6,6 @@ import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '@/context/ThemeContext';
 import PressableScale from '@/components/PressableScale';
-import { useGlass } from '@/components/ui';
 import { useBookmarks } from '@/context/BookmarkContext';
 import { useLanguage } from '@/context/LanguageContext';
 import type { Service } from '@/types';
@@ -22,7 +21,6 @@ export default function ServiceCard({ service, variant = 'vertical' }: Props) {
   const { isBookmarked, toggleBookmark } = useBookmarks();
   const { colors: c } = useTheme();
   const { tCat } = useLanguage();
-  const g = useGlass();
   const bookmarked = isBookmarked(service.id);
 
   const handleBookmark = useCallback(() => {
@@ -37,10 +35,7 @@ export default function ServiceCard({ service, variant = 'vertical' }: Props) {
   if (variant === 'list') {
     return (
       <PressableScale
-        style={[
-          styles.listCard,
-          { backgroundColor: g.flatFill, borderColor: g.border },
-        ]}
+        style={[styles.listCard, { backgroundColor: c.card, borderColor: c.border }]}
         onPress={handlePress}
         accessibilityRole="button"
         accessibilityLabel={service.title}
@@ -73,10 +68,7 @@ export default function ServiceCard({ service, variant = 'vertical' }: Props) {
   // Vertical card (for horizontal scrolls on home)
   return (
     <PressableScale
-      style={[
-        styles.card,
-        { backgroundColor: g.flatFill, borderColor: g.border },
-      ]}
+      style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}
       onPress={handlePress}
       accessibilityRole="button"
       accessibilityLabel={service.title}

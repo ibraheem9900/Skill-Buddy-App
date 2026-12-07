@@ -10,7 +10,6 @@ import { canRemoveJob } from '@/lib/jobRemoval';
 import type { JobListItem } from '@/types';
 import CountdownTimer from './CountdownTimer';
 import PressableScale from './PressableScale';
-import { useGlass } from './ui';
 import { useLiveJobStatus } from '@/hooks/useLiveJobStatus';
 
 /**
@@ -44,7 +43,6 @@ export default function JobCard({
 }) {
   const { colors: c } = useTheme();
   const { t } = useLanguage();
-  const g = useGlass();
 
   /**
    * The removal fade: when the screen marks this card as `removing`, the card
@@ -88,7 +86,7 @@ export default function JobCard({
   return (
     <Animated.View style={{ opacity: fade }}>
     <PressableScale
-      style={[styles.card, { backgroundColor: g.flatFill, borderColor: g.border }]}
+      style={[styles.card, { backgroundColor: c.card, borderColor: c.border }]}
       onPress={onPress}
       disabled={removing}
       accessibilityRole="button"

@@ -1,9 +1,11 @@
 /**
- * GlassSheet — a blurred bottom sheet that respects the system navigation bar.
+ * GlassSheet — a bottom sheet that respects the system navigation bar.
  *
- * Uses a plain Modal (no new dependency), a dimmed backdrop and a BlurView
- * surface; the content is padded by `max(insets.bottom, 16)` so the last control
- * is never under the Android 3-button bar or the iOS home indicator.
+ * Uses a plain Modal (no new dependency), a dimmed backdrop and an OPAQUE theme
+ * surface (it used to blur the screen behind, which read as a broken,
+ * see-through sheet); the content is padded by `max(insets.bottom, 16)` so the
+ * last control is never under the Android 3-button bar or the iOS home
+ * indicator. Fade-in only.
  */
 import React from 'react';
 import {
@@ -15,10 +17,9 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import GlassBlur from './GlassBlur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
-import { useGlass, GLASS_RADIUS } from './theme';
+import { GLASS_RADIUS } from './theme';
 
 interface Props {
   visible: boolean;
@@ -41,7 +42,6 @@ export default function GlassSheet({
   testID,
 }: Props) {
   const c = useColors();
-  const g = useGlass();
   const insets = useSafeAreaInsets();
 
   return (
@@ -68,13 +68,14 @@ export default function GlassSheet({
             style,
           ]}
         >
-          <GlassBlur
-            local
-            intensity={g.blurIntensity}
-            tint={g.blurTint}
-            style={[styles.sheet, { borderColor: g.border }]}
+          {/* OPAQUE theme surface — a sheet must never let the screen behind
+              (or the list text under it) show through. */}
+          <View
+            style={[
+              styles.sheet,
+              { backgroundColor: c.surface, borderColor: c.border },
+            ]}
           >
-            <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: g.elevatedFill }]} />
             <View style={[styles.handle, { backgroundColor: c.border }]} />
             {title ? (
               <Text style={[styles.title, { color: c.text }]} numberOfLines={1}>
@@ -82,7 +83,7 @@ export default function GlassSheet({
               </Text>
             ) : null}
             <View style={styles.content}>{children}</View>
-          </GlassBlur>
+          </View>
         </View>
       </View>
     </Modal>

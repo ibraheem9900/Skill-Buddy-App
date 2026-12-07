@@ -10,7 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import GlassBlur from '@/components/ui/GlassBlur';
+
 import Animated, {
   Easing,
   runOnJS,
@@ -23,7 +23,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@/context/ThemeContext';
 import PressableScale from '@/components/PressableScale';
-import { useGlass } from '@/components/ui';
 import { POPUP_FADE_IN_MS, POPUP_FADE_OUT_MS } from '@/lib/motion';
 
 const POPUP_EASING_IN = Easing.out(Easing.quad);
@@ -72,7 +71,6 @@ export default function BottomSheet({
   height,
 }: Props) {
   const { colors: c } = useTheme();
-  const g = useGlass();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
 
@@ -181,25 +179,15 @@ export default function BottomSheet({
               {
                 height: sheetHeight,
                 paddingBottom: Math.max(insets.bottom, 16),
-                backgroundColor: 'transparent',
-                borderColor: g.border,
+                // OPAQUE sheet: nothing from the screen behind (including the
+                // tab bar or list text) may be readable through it. No blur.
+                backgroundColor: c.surface,
+                borderColor: c.border,
                 shadowColor: c.shadowMd,
               },
               sheetStyle,
             ]}
           >
-            {/* Real blur behind the sheet, with a translucent fill so text
-                contrast holds over whatever is on the screen below. */}
-            <GlassBlur
-              local
-              intensity={g.blurIntensity}
-              tint={g.blurTint}
-              style={StyleSheet.absoluteFill}
-            />
-            <View
-              pointerEvents="none"
-              style={[StyleSheet.absoluteFill, { backgroundColor: g.elevatedFill }]}
-            />
             <View {...panResponder.panHandlers} style={styles.dragArea}>
               <View style={[styles.handle, { backgroundColor: c.border }]} />
               <View style={[styles.head, { borderBottomColor: c.border }]}>

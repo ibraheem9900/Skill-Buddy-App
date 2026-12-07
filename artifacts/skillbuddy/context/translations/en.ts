@@ -588,9 +588,9 @@ const en = {
   filter_available_date: 'Available Date',
   filter_today: 'Today',
   filter_rating_45: '4.5 & above',
-  filter_rating_40: '4.0 – 4.5',
-  filter_rating_35: '3.5 – 4.0',
-  filter_rating_30: '3.0 – 3.5',
+  filter_rating_40: '4.0 & above',
+  filter_rating_35: '3.5 & above',
+  filter_rating_30: '3.0 & above',
 
   // ── Search ─────────────────────────────────────────────────────────────────
   search_placeholder_full: 'Search services, categories…',

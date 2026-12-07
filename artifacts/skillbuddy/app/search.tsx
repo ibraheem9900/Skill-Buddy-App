@@ -137,7 +137,12 @@ export default function SearchScreen() {
     Keyboard.dismiss();
     if (s.kind === 'category') {
       const catId = s.id.replace('cat_', '');
-      router.push(`/category/${catId}` as any);
+      // Task 4: a category applies the Services filter instead of opening the
+      // retired standalone category page.
+      router.navigate({
+        pathname: '/(tabs)/services',
+        params: { categoryId: catId, ts: String(Date.now()) },
+      } as any);
     } else {
       const svcId = s.id.replace('svc_', '');
       router.push(`/service/${svcId}` as any);

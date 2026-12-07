@@ -8,7 +8,7 @@ import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import type { ChatThread } from '@/types';
 import EmptyState from '@/components/EmptyState';
-import GlassBlur from '@/components/ui/GlassBlur';
+import GreenGlassHeader from '@/components/GreenGlassHeader';
 import { withTabPagerPage } from '@/components/tabBar/TabPagerPage';
 
 // No chat backend exists yet (the live API exposes no chat/threads/messages
@@ -19,19 +19,20 @@ const CHAT_THREADS: ChatThread[] = [];
 function InboxScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { colors: c, theme } = useTheme();
+  const { colors: c } = useTheme();
   const { t } = useLanguage();
   const TAB_HEIGHT = Platform.OS === 'web' ? 84 : 60;
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <View style={[styles.header, { borderBottomColor: c.border }]}>
-        <GlassBlur intensity={60} tint={theme === 'dark' ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
-        <Text style={[styles.title, { color: c.text }]}>{t('inbox_messages')}</Text>
-        <TouchableOpacity style={[styles.headerBtn, { backgroundColor: c.primaryLight }]}>
-          <Feather name="edit" size={18} color={c.primary} />
+    <View style={styles.root}>
+      {/* Same green fluted glass as the other tab headers; the title and the
+          compose button sit ON it, white on green. */}
+      <GreenGlassHeader style={[styles.header, { paddingTop: insets.top + 16 }]}>
+        <Text style={styles.title}>{t('inbox_messages')}</Text>
+        <TouchableOpacity style={styles.headerBtn}>
+          <Feather name="edit" size={18} color="#FFFFFF" />
         </TouchableOpacity>
-      </View>
+      </GreenGlassHeader>
 
       <FlatList
         data={CHAT_THREADS}
@@ -100,14 +101,22 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   header: {
     paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingBottom: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderBottomWidth: 1,
   },
-  title: { fontFamily: 'Manrope_700Bold', fontSize: 22 },
-  headerBtn: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  title: { fontFamily: 'Manrope_700Bold', fontSize: 22, color: '#FFFFFF' },
+  headerBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.38)',
+  },
   threadItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14, gap: 14 },
   avatar: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', position: 'relative' },
   avatarText: { fontFamily: 'Manrope_700Bold', fontSize: 20 },

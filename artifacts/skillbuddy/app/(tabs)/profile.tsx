@@ -11,7 +11,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import { useRole } from '@/context/RoleContext';
 import LogoImage from '@/components/LogoImage';
-import GlassBlur from '@/components/ui/GlassBlur';
+import GreenGlassHeader from '@/components/GreenGlassHeader';
 import useProfilePictureUpload from '@/hooks/useProfilePictureUpload';
 import useClientProfile, { formatAmountSpent } from '@/hooks/useClientProfile';
 import useProviderDashboard from '@/hooks/useProviderDashboard';
@@ -354,17 +354,9 @@ function ProfileScreen() {
       contentContainerStyle={{ paddingBottom: TAB_HEIGHT + insets.bottom + 20 }}
       showsVerticalScrollIndicator={false}
     >
-      {/* Profile Header */}
-      <View
-        style={[
-          styles.profileHeader,
-          {
-            backgroundColor: theme === 'dark' ? 'rgba(12, 17, 17, 0.86)' : 'rgba(43, 121, 92, 0.92)',
-            paddingTop: insets.top + 12,
-          },
-        ]}
-      >
-        <GlassBlur intensity={70} tint={theme === 'dark' ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
+      {/* Profile hero — the same green fluted glass as every other tab header,
+          so the name, email, role chip and toggle labels always sit on green. */}
+      <GreenGlassHeader style={[styles.profileHeader, { paddingTop: insets.top + 12 }]}>
         {/* Logo mark + theme toggle row — real brand asset, consistent small size with Home header */}
         <View style={styles.headerTopRow}>
           <LogoImage variant="white" height={30} />
@@ -439,7 +431,7 @@ function ProfileScreen() {
           reupload={kyc.reupload}
           loading={kyc.loading}
         />
-      </View>
+      </GreenGlassHeader>
 
       {/* Stats — live client activity stats (GET /api/v1/clients/profile) while
           the CLIENT role is active. A 200 with zeros renders real zeros and NO
@@ -590,14 +582,18 @@ const styles = StyleSheet.create({
   },
   roleSwitchWrap: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.15)',
+    backgroundColor: 'rgba(255,255,255,0.18)',
     borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.32)',
     padding: 3,
     marginBottom: 16,
   },
   roleSwitchOption: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 9 },
   roleSwitchActive: { backgroundColor: '#FFFFFF' },
-  roleSwitchText: { fontFamily: 'Manrope_600SemiBold', fontSize: 12, color: 'rgba(255,255,255,0.85)' },
+  // Inactive label is FULL white on the green glass (it used to be a 0.85
+  // wash over a pale header, which is why it disappeared in light mode).
+  roleSwitchText: { fontFamily: 'Manrope_600SemiBold', fontSize: 12, color: '#FFFFFF' },
   avatarWrap: { position: 'relative', marginBottom: 12 },
   avatar: {
     width: 88,
@@ -621,12 +617,14 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   name: { fontFamily: 'Manrope_700Bold', fontSize: 20, color: '#FFF', marginBottom: 2 },
-  email: { fontFamily: 'Manrope_400Regular', fontSize: 13, color: 'rgba(255,255,255,0.8)', marginBottom: 10 },
+  email: { fontFamily: 'Manrope_400Regular', fontSize: 13, color: 'rgba(255,255,255,0.92)', marginBottom: 10 },
   roleBadge: {
     paddingHorizontal: 14,
     paddingVertical: 4,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.38)',
   },
   roleText: { fontFamily: 'Manrope_600SemiBold', fontSize: 12, color: '#FFF' },
   statsCard: {

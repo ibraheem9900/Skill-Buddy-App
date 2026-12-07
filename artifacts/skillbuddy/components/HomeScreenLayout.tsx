@@ -10,12 +10,11 @@ import {
   View,
 } from 'react-native';
 import { Feather, MaterialIcons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context/ThemeContext';
 import { useLanguage } from '@/context/LanguageContext';
 import LogoImage from '@/components/LogoImage';
-import GlassBlur from '@/components/ui/GlassBlur';
+import GreenGlassHeader from '@/components/GreenGlassHeader';
 
 /**
  * HomeScreenLayout — the WHOLE Home screen chrome, shared by the Client and
@@ -55,36 +54,17 @@ export default function HomeScreenLayout({
   children,
 }: HomeScreenLayoutProps) {
   const insets = useSafeAreaInsets();
-  const { theme, colors: c } = useTheme();
+  const { colors: c, theme } = useTheme();
   const { t } = useLanguage();
   const isDark = theme === 'dark';
   const TAB_H = Platform.OS === 'web' ? 84 : 60;
 
   return (
     <View style={styles.root}>
-      <View
-        style={[
-          styles.header,
-          {
-            backgroundColor: isDark ? 'rgba(12, 17, 17, 0.86)' : 'rgba(43, 121, 92, 0.92)',
-            paddingTop: insets.top + 10,
-          },
-        ]}
-      >
-        {/* Frosted brand header — the same glass the tab bar and cards use. */}
-        <GlassBlur intensity={70} tint={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
-        {isDark && (
-          <View style={styles.headerGlow} pointerEvents="none">
-            <LinearGradient
-              colors={['rgba(77,191,173,0.22)', 'rgba(77,191,173,0.07)', 'transparent']}
-              style={StyleSheet.absoluteFill}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-            />
-            <View style={styles.headerGlowOrb} />
-          </View>
-        )}
-
+      {/* ONE shared green fluted-glass header (also used by Services, Jobs,
+          Inbox and Profile). Its base is ~95% opaque, so the page behind can
+          never wash the green out to pale grey. */}
+      <GreenGlassHeader style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <View style={styles.logoRow}>
           <LogoImage variant="white" height={30} />
           <View style={styles.headerActions}>
@@ -128,15 +108,21 @@ export default function HomeScreenLayout({
             <Text style={styles.searchPlaceholder}>{t('search_placeholder')}</Text>
           </View>
           <TouchableOpacity
-            style={styles.filterBtn}
+            style={[
+              styles.filterBtn,
+              {
+                backgroundColor: isDark ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.94)',
+                borderColor: isDark ? 'rgba(255,255,255,0.38)' : 'rgba(255,255,255,0.94)',
+              },
+            ]}
             onPress={onPressFilter}
             accessibilityRole="button"
             accessibilityLabel={t('jobs_filter_title')}
           >
-            <Feather name="sliders" size={15} color={c.primary} />
+            <Feather name="sliders" size={15} color={isDark ? '#FFFFFF' : c.primary} />
           </TouchableOpacity>
         </Pressable>
-      </View>
+      </GreenGlassHeader>
 
       <ScrollView
         style={styles.scroll}
@@ -163,19 +149,6 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 16,
     paddingBottom: 14,
-    borderBottomLeftRadius: 22,
-    borderBottomRightRadius: 22,
-    overflow: 'hidden',
-  },
-  headerGlow: { ...StyleSheet.absoluteFill },
-  headerGlowOrb: {
-    position: 'absolute',
-    top: -70,
-    alignSelf: 'center',
-    width: 260,
-    height: 160,
-    borderRadius: 130,
-    backgroundColor: 'rgba(46, 158, 122, 0.12)',
   },
   logoRow: {
     flexDirection: 'row',
@@ -226,10 +199,10 @@ const styles = StyleSheet.create({
   // Same height as the search bar beside it — they were 42×auto vs 42×auto
   // with different vertical padding, which is why the filter looked off-axis.
   filterBtn: {
-    backgroundColor: 'rgba(255,255,255,0.94)',
     width: 42,
     height: 42,
     borderRadius: 12,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -103,6 +103,14 @@ export default function RemoteImage({
     setAttempt(0);
   }, [url]);
 
+  // A URL that never resolves used to leave the dots pulsing forever. After a
+  // generous timeout the box falls back to the retry glyph instead.
+  useEffect(() => {
+    if (status !== 'loading' || !url) return;
+    const timer = setTimeout(() => setStatus('error'), 8000);
+    return () => clearTimeout(timer);
+  }, [status, url]);
+
   const retry = () => {
     if (!url) return;
     setStatus('loading');
